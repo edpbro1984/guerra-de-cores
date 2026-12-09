@@ -40,7 +40,15 @@ Observação do teste headless: o Chromium com canvas na GPU (swiftshader) para 
 Mapa de pentágonos sem buracos, tela em pé 9:16; times = cores, cor nova digitada abre time novo (até 8); jogador = bolinha com foto que pinta o mapa; curtidas aceleram e fazem **evoluir** (bolinha → pezinhos → criaturinha → guerreiro → alado → campeão); **5 rosas já viram campeão** com coroa, estrelas e raios; presentes médios = meteoros/gelo/tempestade; grande = terremoto da coroa; legenda girando mostrando o que cada presente faz; HUD como o print de referência (barras com %, jogadores, coroas, foto do maior apoiador, faixa da rodada, barra TEMPESTADE/METEOROS/GELO, feed de presentes); câmera mostra o mapa todo e de vez em quando passeia suave por um time e volta; visual premium brilhante (nada de pixel/Minecraft), rodar liso no **Samsung Galaxy A17** (qualidade começa no máximo e só baixa se cair abaixo de ~45 fps); som completo; tela de entrada e ajustes **no mesmo padrão dos outros jogos** (Guerra pelo Trono). Regra dos outros jogos: não pedir presentes de forma insistente.
 
 ## 5. Estado — checklist
-_Atualizado em 09/12/2026 (v2: HUD ancorado embaixo, botões do rodapé na lateral direita, cache gdc-v2)._
+_Atualizado em 09/12/2026 (v3: jogadores espalhados, campeões atirando rajadas, presentes grandes com anúncio, cache gdc-v3)._
+
+### v3 — feito (pedido do Edson depois do teste no Galaxy A17)
+- [x] **Espaçamento**: bolinhas menores no começo (`radiusOf`: 15 + 4,6 por etapa), separação suave com grade espacial (`separate`, colegas do mesmo time se afastam mais), nascimento espalhado pelo território (`spawnPoint` escolhe a peça mais longe dos colegas), cada jogador mira um ponto DIFERENTE da fronteira (`borders` + `pickTarget` com ângulo próprio `p.ang`)
+- [x] **Campeões atiram muito mais**: `volley` = rajada de 3–5 raios grossos a cada ~1,5–2 s com clarão na boca (`muzzle`) e explosão no impacto (`beamHit` captura peças). Cavaleiro Alado 2 raios a cada ~3 s, Guerreiro 1 raio a cada ~5 s (menores). Limite de raios na tela por qualidade (`Q.beams`)
+- [x] **Presentes grandes**: anúncio com foto + nome + emoji de quem mandou (`giftBanner`/`drawGiftBanner`, fila por importância); rosa = pulso no avatar + brilhos + pétalas; ⚡ = anel de 9–18 raios (`beamNova`); ☄️ = 12–40 meteoros grandes com rastro de fogo, mira no chão, onda de choque, cratera e tremor; ❄️ = onda de gelo pelo mapa, peças congelando em cascata com cristais, neve e moldura de gelo; 🌪️ = nuvens escuras, chuva e raios ramificados (às vezes duplos); 👑 = 4 anéis dourados, raios de luz girando, cascata de peças, tremor forte
+- [x] Partículas em pool fixo (`part`, sem criar objetos por quadro), brilho por sprites somados (`glowSpr`, `SPARK4`, `PETAL`, `SHARD`, `CRATER`, `CLOUD`, `RAYS`, `FROST`), qualidade automática mantida (Ultra 900 partículas → Leve 240)
+- [x] Sons novos/mais fortes: `beamBig`, `zap`, `meteorStart`, `meteorHit`, `giftIn` (toca no anúncio), `thaw`; rosa, gelo, raio, tempestade e terremoto mais altos
+- [x] `G.pause=true` congela a imagem (usado para tirar print no teste)
 - [x] Repositório criado, Pages ligado
 - [x] Ladrilho do Cairo (≈640 pentágonos), peças com brilho de vidro, borda brilhante na fronteira entre times, piscada ao capturar, brilho que passa pelo mapa
 - [x] Times dinâmicos: 3 iniciais, cor nova abre time (área livre ou pedaço do maior time, com animação), limite configurável, eliminação
@@ -59,4 +67,4 @@ _Atualizado em 09/12/2026 (v2: HUD ancorado embaixo, botões do rodapé na later
 - [ ] Ideia: sons com arquivos de verdade (hoje é tudo sintetizado)
 
 ## 6. Próximo passo exato
-Fazer uma live de teste (ou `?teste` no celular), olhar o fps em ⚙️ → TELA, e ajustar em `js/game.js`: `STAGES` (curtidas por etapa), `GIFTS` (faixas de moedas), `updPlayers` (velocidade `sp` e taxa de captura `rate`), `SET.win`/`SET.time` padrão.
+Edson testar a v3 no Galaxy A17 (fechar e abrir o link para pegar a versão nova): conferir se os jogadores ficaram espalhados, se os campeões/presentes estão fortes o bastante e o fps em ⚙️ → TELA. Se os campeões estiverem fortes DEMAIS (rodada acabando rápido), em `js/game.js`: `fireBeam` (`R:18+pow*16` = raio de captura) e `updPlayers` (intervalo `p.beamT=rnd(1.5,2.1)` do campeão). Espaçamento: `separate` (`+54`/`+26` = espaço pessoal). Depois, fazer uma live de teste (ou `?teste` no celular), olhar o fps em ⚙️ → TELA, e ajustar em `js/game.js`: `STAGES` (curtidas por etapa), `GIFTS` (faixas de moedas), `updPlayers` (velocidade `sp` e taxa de captura `rate`), `SET.win`/`SET.time` padrão.

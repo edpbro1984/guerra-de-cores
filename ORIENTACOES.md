@@ -32,9 +32,9 @@ Botões na lateral direita da tela: 🧪 teste · 🔊 som · ⚙️ ajustes · 
 | 1. Bolinha | 0 | foto no círculo com aro do time |
 | 2. Pezinhos | 20 | bolinha com perninhas andando |
 | 3. Criaturinha | 60 | ganha orelhinhas e bracinhos |
-| 4. Guerreiro | 150 | ombreiras de metal e espada, pinta as peças vizinhas também |
-| 5. Cavaleiro Alado | 300 | asas batendo, brilho, 2 estrelas |
-| 6. CAMPEÃO | 600 | coroa, anel dourado, capa, 3 estrelas, **dispara raios** no inimigo |
+| 4. Guerreiro | 150 | ombreiras de metal e espada, pinta as peças vizinhas, dispara 1 raio de vez em quando |
+| 5. Cavaleiro Alado | 300 | asas batendo, brilho, 2 estrelas, dispara 2 raios |
+| 6. CAMPEÃO | 600 | coroa, anel dourado, capa, 3 estrelas, **rajadas de 3–5 raios grossos** que explodem e conquistam peças |
 
 Curtidas também dão um turbo de velocidade por alguns segundos.
 
@@ -48,7 +48,7 @@ Curtidas também dão um turbo de velocidade por alguns segundos.
 | 🌪️ **300–999 moedas** | **TEMPESTADE** de raios caindo no inimigo por vários segundos |
 | 👑 **1000+ moedas** | **TERREMOTO DA COROA**: onda dourada gigante que conquista uma área enorme |
 
-Todo presente acima de rosa já transforma em Campeão (exceto ⚡, que dá Guerreiro). A legenda gira no canto de cima mostrando isso para o público.
+Cada presente mostra um **anúncio grande com a foto e o nome** de quem mandou. Todo presente acima de rosa já transforma em Campeão (exceto ⚡, que dá Guerreiro). A legenda gira no canto de cima mostrando isso para o público.
 
 ## 5. Rodadas
 - Vence o time que chegar primeiro à meta (padrão **60%** do mapa) ou o maior quando o tempo acabar (padrão **4 min**).
