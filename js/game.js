@@ -386,7 +386,7 @@ const GIFTFX={rosa:{c:'#ff4f8a',t:'ROSA!'},raio:{c:'#6fd0ff',t:'RAJADA DE RAIOS!
   tempestade:{c:'#b48cff',t:'TEMPESTADE!'},terremoto:{c:'#ffd34d',t:'TERREMOTO DA COROA!'}};
 function giftOf(dia){return GIFTS.find(g=>dia>=g.min&&dia<=g.max)||GIFTS[0];}
 function ensureTeam(p){if(p.team&&p.team.alive)return p.team;const alive=aliveTeams();if(!alive.length)return null;
-  const t=alive.slice().sort((a,b)=>teamPlayers(a).length-teamPlayers(b).length)[0];joinTeam(p,t);return t;}
+  const t=alive.slice().sort((a,b)=>(a.tiles+(a.force||0)*3)-(b.tiles+(b.force||0)*3))[0];joinTeam(p,t);return t;}   // sem time? vai pro time mais FRACO
 function onGift(u,dia,count,name,rc){const p=getPlayer(u);const t=ensureTeam(p);if(!t)return;const g=giftOf(dia);const coins=dia*count;
   p.coins+=coins;p.sendT=G.time;
   G.feed.unshift({p,txt:`enviou ${giftLabel(name,g)}`,n:rc||count,e:g.e,t:0,c:t.c});if(G.feed.length>4)G.feed.length=4;
@@ -614,7 +614,7 @@ function drawPlayer0(c,p){const t=p.team,r=p.r*(1+p.pop*.25),x=p.x,y=p.y,st=p.st
     const cw=r*1.5,ch=cw*.75;c.drawImage(CROWN,x-cw/2,y-r*1.25-ch-6+Math.sin(G.time*3)*3,cw,ch);}
   // estrelas (Cavaleiro = 2, Campeão = 3) e nome
   const ns=st>=5?3:st>=4?2:st>=3?1:0;if(ns){const s=r*.42,top=st>=5?y-r*1.25-r*1.15*.75-s-6:y-r-s-8;for(let i=0;i<ns;i++)c.drawImage(STAR,x+(i-(ns-1)/2)*s*.95-s/2,top,s,s);}
-  if(st>=2||p.coins>0){c.font=`800 ${Math.round(cl(r*.5,15,24))}px system-ui`;c.textAlign='center';c.textBaseline='top';c.lineWidth=4;c.strokeStyle='rgba(0,0,0,.8)';c.strokeText(p.name,x,y+r*1.12+(st>=1?r*.3:0));c.fillStyle=st>=5?'#ffe48a':'#fff';c.fillText(p.name,x,y+r*1.12+(st>=1?r*.3:0));}
+  if(!p.bot&&p.name){c.font=`800 ${Math.round(cl(r*.5,15,24))}px system-ui`;c.textAlign='center';c.textBaseline='top';c.lineWidth=4;c.strokeStyle='rgba(0,0,0,.8)';c.strokeText(p.name,x,y+r*1.12+(st>=1?r*.3:0));c.fillStyle=st>=5?'#ffe48a':'#fff';c.fillText(p.name,x,y+r*1.12+(st>=1?r*.3:0));}
   c.restore();}
 function drawFxUnder(c){for(const f of FX){const k=f.t/f.life;
   if(f.k==='preview'){drawPreview(c,f);continue;}
