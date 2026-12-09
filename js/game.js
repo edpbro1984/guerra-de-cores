@@ -11,6 +11,7 @@ const GAME_NAME='GUERRA DE CORES';          // troque aqui para renomear o jogo
 const PFX='gdc';                             // prefixo do localStorage / cache
 const SET=Object.assign({som:true,musica:true,vol:.8,q:'auto',cam:true,bots:true,win:60,time:240,max:8},
   (()=>{try{return JSON.parse(localStorage.getItem(PFX+'-set')||'{}');}catch(_){return{};}})());
+SET.max=3;   // só 3 cores: vermelho, verde, azul
 function saveSet(){try{localStorage.setItem(PFX+'-set',JSON.stringify(SET));}catch(_){}}
 // cores aceitas no chat. words = palavras (sem acento), num = número que também escolhe a cor
 const COLORS=[
@@ -41,7 +42,7 @@ const GIFTS=[
   {min:300,max:999,k:'tempestade',e:'🌪️',t:'300+ moedas',d:'TEMPESTADE de raios'},
   {min:1000,max:1e9,k:'terremoto',e:'👑',t:'1000+ moedas',d:'TERREMOTO DA COROA'},
 ];
-const LEGEND=[{e:'💬',t:'Digite uma COR',d:'vermelho, verde, azul, amarelo, roxo…'},{e:'🎨',t:'Cor nova?',d:'abre um time novo no mapa!'},{e:'❤️',t:'Curtidas',d:'correm mais e evoluem'},...GIFTS];
+const LEGEND=[{e:'💬',t:'Digite uma COR',d:'vermelho, verde ou azul'},{e:'⚔️',t:'Mais força',d:'empurra a outra cor'},{e:'❤️',t:'Curtidas',d:'evoluem e atiram mais forte'},...GIFTS];
 /* ============================ UTIL ============================ */
 const $=id=>document.getElementById(id);
 const rnd=(a,b)=>a+Math.random()*(b-a),ri=(a,b)=>Math.floor(rnd(a,b+1)),pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -193,6 +194,22 @@ function frontierNear(p,range,avoid,F){F=F||frontierOf(p.team);let best=null,bd=
 function connCheck(){const bad=[];for(const t of aliveTeams()){const own=TILES.filter(c=>c.owner===t.i);if(!own.length){if(!t.pending)bad.push(t.k+':0');continue;}
   const seen=new Set([own[0].id]),q=[own[0]];for(let h=0;h<q.length;h++)for(const m of q[h].nb)if(m.owner===t.i&&!seen.has(m.id)){seen.add(m.id);q.push(m);}
   if(seen.size!==own.length)bad.push(t.k+':'+seen.size+'/'+own.length);}return bad;}
+/* ============================ FORÇA (empurra-empurra) ============================ */
+// força do time = soma dos jogadores (evolução e curtidas contam) + golpes acertados nos últimos segundos.
+// Entre duas cores vizinhas, quem tem MAIS força empurra a borda da outra; quanto maior a diferença, mais rápido.
+const MOM={},PACC={};
+function addForce(t,v){MOM[t.i]=(MOM[t.i]||0)+v;}
+function teamForce(t){if(!canGain(t))return 0;let F=0;for(const p of G.list)if(p.team===t&&!p.home)F+=(p.bot?.6:1)*(1+p.stage*.55)*(p.boost>0?1.5:1);return F+(MOM[t.i]||0);}
+function updForce(dt){const al=aliveTeams();if(al.length<2)return;const F={};for(const t of al){MOM[t.i]=(MOM[t.i]||0)*Math.exp(-dt/5);F[t.i]=teamForce(t);t.force=F[t.i];}
+  const by=borders();
+  for(let i=0;i<al.length;i++)for(let j=i+1;j<al.length;j++){const a=al[i],b=al[j];
+    // são vizinhas?
+    const ba=by[a.i];if(!ba||!ba.list.some(c=>c.nb.some(m=>m.owner===b.i)))continue;
+    const diff=F[a.i]-F[b.i],win=diff>=0?a:b,los=win===a?b:a,ad=Math.abs(diff),tot=F[a.i]+F[b.i]+1;
+    const rate=Math.min(7,.25+ad*.35+ad/tot*2.2);const key=Math.min(a.i,b.i)+'-'+Math.max(a.i,b.i);
+    let acc=PACC[key]||{v:0,w:-1};if(acc.w!==win.i)acc={v:0,w:win.i};acc.v+=dt*rate;PACC[key]=acc;
+    if(acc.v>=1){const n=Math.floor(acc.v);acc.v-=n;const mates=G.list.filter(p=>p.team===win&&!p.home);const pl=mates.length?mates[(Math.random()*mates.length)|0]:null;
+      pushFront(win,n,{x:pl?pl.x:null,y:pl?pl.y:null,pre:0,victim:los});}}}
 /* ============================ JOGADORES ============================ */
 const FACES=['😀','😎','🤠','🥳','😺','🐶','🦊','🐼','🐸','🦁','🐯','🐵','🤖','👽','🐻','🐨','🐰','🦄','🐲','🐧'];
 function avatarSprite(p){const S=128,c=mk(S,S),x=c.getContext('2d');x.save();x.beginPath();x.arc(S/2,S/2,S/2-1,0,7);x.clip();
@@ -223,7 +240,7 @@ function updStage(p,why){const s=stageOf(p);if(s>p.stage){p.stage=s;p.pop=1;
     else{sfx('evolve');ring(p.x,p.y,p.team?p.team.hi:'#fff',120,.6);burst(p.x,p.y,p.team?p.team.hi:'#fff',22,300);
       if(!p.bot&&s>=3)feedSys(p,`evoluiu: ${STAGES[s].n}`,p.team);}}
   p.rT=radiusOf(p);}
-function balanceBots(){const alive=aliveTeams();for(const t of alive){const humans=teamPlayers(t).length,want=SET.bots?Math.max(0,3-humans):0;
+function balanceBots(){const alive=aliveTeams();for(const t of alive){const humans=teamPlayers(t).length,want=(SET.bots&&G.test)?Math.max(0,3-humans):0;   // bots só no modo teste (na live, nada de bot)
     let bots=G.list.filter(p=>p.bot&&p.team===t);
     while(bots.length<want){const id='bot'+Math.random().toString(36).slice(2,7);const p={id,name:'',hash:hashStr(id),team:t,x:0,y:0,vx:0,vy:0,tx:0,ty:0,retT:0,likes:0,roses:0,coins:0,stage:0,r:13,rT:13,boost:0,beamT:9,walk:Math.random()*9,bot:true,pop:1,evo:0};
       const sp=spawnPoint(t);p.x=sp.x;p.y=sp.y;G.list.push(p);bots.push(p);}
@@ -257,7 +274,7 @@ function goHome(p){const t=p.team;let s=tileAt(p.x,p.y);if(!s){let bd=1e18;for(c
 // grade espacial para separar as bolinhas sem custo alto
 const GRID=new Map(),GCS=90;
 function updPlayers(dt){const frozen=G.frozen;
-  for(const p of G.list){if(!p.team)continue;p.r+=(p.rT-p.r)*Math.min(1,dt*4);p.pop=Math.max(0,p.pop-dt*1.6);p.walk+=dt*(6+p.stage);
+  for(const p of G.list){if(!p.team)continue;p.r+=(p.rT-p.r)*Math.min(1,dt*4);p.pop=Math.max(0,p.pop-dt*1.6);if(p.hitT>0)p.hitT-=dt;p.walk+=dt*(6+p.stage);
     // voltando para dentro da própria cor (a peça dele foi tomada)
     if(p.home){const dx=p.home.x-p.x,dy=p.home.y-p.y,d=Math.hypot(dx,dy),st=Math.min(d,dt*520);if(d>1){p.x+=dx/d*st;p.y+=dy/d*st;}p.vx=0;p.vy=0;
       if(d<8){p.home=null;p.okx=p.x;p.oky=p.y;p.retT=0;}continue;}
@@ -270,14 +287,10 @@ function updPlayers(dt){const frozen=G.frozen;
     if(p.sx){p.vx+=p.sx*dt;p.vy+=p.sy*dt;}
     p.x=cl(p.x+p.vx*dt,14,W-14);p.y=cl(p.y+p.vy*dt,14,MAPH-14);
     // EMPURRA-EMPURRA: cada jogador empurra a borda na frente dele (evolução e curtidas aceleram; quem congelou o líder empurra o gelo mais rápido)
-    if(canGain(p.team)){const ice=frozen&&frozen.by===p.team&&frozen.t.alive;let rate=(p.bot?.17:.26)+p.stage*.11+(p.boost>0?.45:0);if(ice)rate*=1.8;
-      p.pa=(p.pa||0)+dt*rate;if(p.pa>=1){const n=Math.floor(p.pa);p.pa-=n;pushFront(p.team,n,{x:p.x,y:p.y,pre:0,victim:ice?frozen.t:null});}}
-    // tiros: Guerreiro 1 raio, Cavaleiro 2, CAMPEÃO rajada de 3–5 raios grossos; presente ⚡ dá rajadas extras (sempre na frente de batalha)
-    if(!p.bot&&(p.stage>=3||p.beamBoost>0)){p.beamT-=dt;if(p.beamT<=0){
-      if(p.beamBoost>0){p.beamBoost--;p.beamT=rnd(.35,.55);volley(p,p.stage>=5?4:3,p.stage>=5?1:.8);}
-      else if(p.stage>=5){p.beamT=rnd(1.5,2.1);volley(p,ri(3,5),1);}
-      else if(p.stage>=4){p.beamT=rnd(2.8,3.8);volley(p,2,.6);}
-      else{p.beamT=rnd(4,5.5);volley(p,1,.45);}}}}
+    // TIROS: todo mundo (bolinha ou campeão, bot ou não) atira no jogador inimigo mais perto; quanto maior, mais forte e mais tiros
+    p.beamT-=dt;if(p.beamT<=0){
+      if(p.beamBoost>0){p.beamBoost--;p.beamT=rnd(.3,.5);volley(p,p.stage>=5?4:3,p.stage>=5?1.1:.9);}
+      else{const st=p.stage,n=st>=5?ri(3,4):st>=4?2:1,pow=p.bot?.3:.35+st*.13;p.beamT=(p.bot?rnd(1.6,2.6):rnd(1.1,1.7))*(1-st*.07)*(p.boost>0?.7:1);volley(p,n,pow);}}}
   separate(dt);
   guardPlayers();}
 // ninguém sai da própria cor: se entrou na peça inimiga, volta para a última posição boa; se perdeu a peça, volta correndo
@@ -300,14 +313,22 @@ function separate(dt){const L=G.list,n=L.length;GRID.clear();
   for(const p of L){if(Math.abs(p.sx)+Math.abs(p.sy)>300&&Math.random()<dt*2)p.retT=0;}}
 function enemyTileNear(p,range,avoid){return frontierNear(p,range,avoid);}
 // rajada: vários raios grossos em alvos diferentes, com clarão na boca e explosão no impacto
-function volley(p,n,pow){const used=new Set(),F=frontierOf(p.team);let shots=0;for(let i=0;i<n;i++){const tg=frontierNear(p,460+pow*200,used,F);if(!tg)break;used.add(tg.id);for(const m of tg.nb)used.add(m.id);
-    setTimeout(()=>{if(p.team&&p.team.alive)fireBeam(p,tg,pow);},i*95);shots++;}
-  if(shots){fx({k:'muzzle',p,life:.28+n*.09,c:p.team.hi,pow});}}
-function fireBeam(p,tg,pow){pow=pow||1;if(!tg)tg=enemyTileNear(p,560);if(!tg)return;let nb=0;for(const f of FX)if(f.k==='beam')nb++;
-  const sx=p.x,sy=p.y-p.r*.2;if(nb<Q.beams)fx({k:'beam',x:sx,y:sy,x2:tg.cx,y2:tg.cy,c:p.stage>=5?'#ffd34d':p.team.c,hi:p.team.hi,life:.42+pow*.12,w:pow,hit:0,team:p.team,R:18+pow*16});
-  sparkle(sx,sy,p.team.hi,Math.round(2*pow),160);sfx(pow>=1?'beamBig':'beam');}
-function beamHit(f){const t=f.team;if(!t||!t.alive)return;pushFront(t,Math.round(1+f.w*1.6),{x:f.x2,y:f.y2,pre:0,step:.05});burst(f.x2,f.y2,t.hi,Math.round(10+f.w*12),300+f.w*160);sparkle(f.x2,f.y2,'#fff4c0',Math.round(2+f.w*3),220);
-  ring(f.x2,f.y2,t.hi,50+f.w*60,.45,1.3);fx({k:'boom',x:f.x2,y:f.y2,c:t.c,r:45+f.w*50,life:.35});if(f.w>=1)shake(.12);}
+// inimigos ao alcance, do mais perto para o mais longe
+function enemiesNear(p,range){const out=[];for(const q of G.list){if(!q.team||q.team===p.team||q.home)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<range)out.push([d,q]);}
+  out.sort((a,b)=>a[0]-b[0]);return out.map(a=>a[1]);}
+function volley(p,n,pow){if(!p.team)return;const E=enemiesNear(p,300+p.stage*45+pow*120);if(!E.length)return;let shots=0;
+  for(let i=0;i<n;i++){const q=E[i%E.length];setTimeout(()=>{if(p.team&&p.team.alive&&q.team)fireBeam(p,q,pow);},i*95);shots++;}
+  if(shots&&pow>=.6)fx({k:'muzzle',p,life:.28+n*.09,c:p.team.hi,pow});}
+// tiro: vai do atirador até o JOGADOR inimigo (não no chão)
+function fireBeam(p,q,pow){pow=pow||1;if(!q||!q.team)return;let nb=0;for(const f of FX)if(f.k==='beam')nb++;
+  const sx=p.x,sy=p.y-p.r*.2,f={k:'beam',x:sx,y:sy,x2:q.x,y2:q.y,c:p.stage>=5?'#ffd34d':p.team.c,hi:p.team.hi,life:.32+pow*.12,w:pow,hit:0,team:p.team,tgt:q,src:p};
+  if(nb<Q.beams)fx(f);else setTimeout(()=>beamHit(f),70);
+  if(pow>=.5)sparkle(sx,sy,p.team.hi,Math.round(2*pow),160);if(pow>=1)sfx('beamBig');else if(Math.random()<(p.bot?.12:.35))sfx('beam');}
+// acertou o jogador: ele leva o golpe (tranco para trás, piscada) e o time de quem atirou ganha FORÇA (não toma chão direto)
+function beamHit(f){const t=f.team,q=f.tgt;if(!t||!t.alive)return;let x=f.x2,y=f.y2;
+  if(q&&q.team&&q.team!==t){x=q.x;y=q.y;f.x2=x;f.y2=y;const dx=q.x-f.x,dy=q.y-f.y,d=Math.hypot(dx,dy)||1,kb=(10+f.w*22)*(q.r>30?.6:1);q.x+=dx/d*kb;q.y+=dy/d*kb;q.hitT=.25;q.pop=Math.max(q.pop||0,.35);
+    addForce(t,.35+f.w*.9);}
+  burst(x,y,t.hi,Math.round(4+f.w*10),200+f.w*160);if(f.w>=.6){sparkle(x,y,'#fff4c0',Math.round(1+f.w*3),220);ring(x,y,t.hi,30+f.w*50,.4,1.2);fx({k:'boom',x,y,c:t.c,r:30+f.w*45,life:.3});}if(f.w>=1)shake(.1);}
 /* ============================ EFEITOS ============================ */
 // partículas num "pool" fixo (sem criar objetos novos a cada quadro: liso no celular)
 // tipos: 0 faísca (brilho) · 1 pétala · 2 cristal de gelo · 3 fogo · 4 estrelinha · 5 neve · 7 confete
@@ -398,10 +419,9 @@ function roseFx(p,t,count){sfx('rose');p.pop=1;fx({k:'pulse',p,x:p.x,y:p.y,c:'#f
 // ---- ⚡ 5–19 moedas: anel de raios em todas as direções + rajadas extras ----
 function beamNova(p,t,count){const n=Math.min(18,9+count*3);p.boost=Math.max(p.boost,8);p.beamBoost=(p.beamBoost||0)+Math.min(12,2+2*count);p.beamT=n*.05+.5;
   sfx('zap');shake(.45);fx({k:'flash',life:.16,a:.16,c:'#bfe6ff'});ring(p.x,p.y,'#bfe6ff',220,.7,2);ring(p.x,p.y,t.hi,160,.55,1.5);fx({k:'muzzle',p,life:1,c:'#bfe6ff',pow:1.6});
-  sparkle(p.x,p.y,'#e6f6ff',24,420);const F=frontierOf(t),used=new Set(),pts=[];
-  for(let i=0;i<n&&F.length;i++){let tg=null,bs=-1e9;for(let k=0;k<14;k++){const c=F[(Math.random()*F.length)|0];if(used.has(c.id))continue;let md=300;for(const q of pts){const d=Math.hypot(q.cx-c.cx,q.cy-c.cy);if(d<md)md=d;}
-      const sc=md-Math.hypot(c.cx-p.x,c.cy-p.y)*.18+Math.random()*30;if(sc>bs){bs=sc;tg=c;}}
-    if(!tg)continue;used.add(tg.id);pts.push(tg);setTimeout(()=>{if(p.team&&p.team.alive)fireBeam(p,tg,1.15);},i*45);}}
+  sparkle(p.x,p.y,'#e6f6ff',24,420);const E=enemiesNear(p,900);
+  for(let i=0;i<n&&E.length;i++){const q=E[i%E.length];setTimeout(()=>{if(p.team&&p.team.alive&&q.team)fireBeam(p,q,1.15);},i*45);}
+  pushFront(t,6+count*3,{x:p.x,y:p.y,pre:.8});}
 // ---- ☄️ chuva de meteoros: muitos meteoros grandes de fogo, mira no chão, onda de choque, cratera, tremor ----
 function meteorShower(p,t,n){const dir=Math.random()<.5?-1:1;G.ab.meteoro=G.time+n*.15+2;sfx('meteorStart');fx({k:'flash',life:.35,a:.22,c:'#ff9a3a'});shake(.3);
   const hits=[];   // cada meteoro cai do lado inimigo colado na borda; a faixa que ele vai tomar aparece antes (prévia "-8")
@@ -439,7 +459,7 @@ function colorFromText(txt){const s=norm(txt).replace(/[!?.,;:]/g,' ');const raw
   for(const tk of toks){for(const c of COLORS){if(c.words.includes(tk)||c.num===tk)return c.k;}if(tk==='azul'+'claro')return 'ciano';}
   if(/\bazul claro\b/.test(s))return 'ciano';return null;}
 function onChat(u,txt){const k=colorFromText(txt);const p=getPlayer(u);
-  if(k){let t=teamByKey(k);if(!t)t=openTeam(k,p);if(t)joinTeam(p,t);return;}
+  if(k){let t=BASE.includes(k)?teamByKey(k):null;if(!t){if(!BASE.includes(k)&&!p.team)toast('Só 3 cores: 🔴 vermelho · 🟢 verde · 🔵 azul');ensureTeam(p);return;}joinTeam(p,t);return;}
   if(/^\s*(entrar|entra|join|jogar|eu)\s*$/i.test(norm(txt))){ensureTeam(p);}}
 function onLike(u,n){const p=getPlayer(u);if(!ensureTeam(p))return;p.likes+=n;p.boost=Math.min(10,p.boost+1.5+n*.05);sfx('like');
   if(NP<Q.parts)burst(p.x,p.y,'#ff5c8a',Math.min(8,2+n/10|0),160);updStage(p);}
@@ -452,8 +472,7 @@ function newRound(first){G.phase='play';G.roundT=+SET.time;G.winner=null;G.froze
   for(const p of G.list){if(p.team&&!p.team.alive)p.team=null;if(p.team){const s=spawnPoint(p.team);p.x=s.x;p.y=s.y;p.retT=0;p.home=null;p.okx=null;}}
   balanceBots();banner(`⚔️ RODADA ${G.round}`,'#fff',2.2);sfx('open');}
 function updRound(dt){if(G.phase==='play'){G.roundT-=dt;const al=aliveTeams();const top=al.slice().sort((a,b)=>b.tiles-a.tiles)[0];
-    if(top&&(teamPct(top)>=+SET.win||G.roundT<=0||al.length===1))endRound(top);
-    if(G.roundT<=10&&G.roundT>0&&Math.ceil(G.roundT)!==Math.ceil(G.roundT+dt))sfx('tick');}
+    if(top&&al.length===1)endRound(top);}   // só acaba quando sobrar UMA cor
   else if(G.phase==='win'){G.winT-=dt;if(Math.random()<.6)part(rnd(0,W),-10,rnd(-40,40),rnd(160,320),4,pick(['#ffd34d','#fff',G.winner.c,G.winner.hi]),rnd(9,15),7,0,1);
     if(G.winT<=0)newRound(false);}}
 function endRound(t){if(!t)return;G.phase='win';G.winT=7;G.winner=t;t.wins++;sfx('win');
@@ -568,7 +587,8 @@ function draw(){const c=ctx;c.setTransform(SC,0,0,SC,0,0);c.globalCompositeOpera
   // borda inferior do mapa se funde no HUD
   const fg=c.createLinearGradient(0,MAPH-120,0,MAPH+40);fg.addColorStop(0,'rgba(4,6,15,0)');fg.addColorStop(1,'rgba(4,6,15,.95)');c.fillStyle=fg;c.fillRect(0,MAPH-120,W,160);
   drawHud(c);drawBanner(c);drawGiftBanner(c);if(G.phase==='win')drawWin(c);}
-function drawPlayer(c,p){const t=p.team,r=p.r*(1+p.pop*.25),x=p.x,y=p.y,st=p.stage,bob=Math.sin(p.walk)*2,fz=G.frozen&&G.frozen.t===t;
+function drawPlayer(c,p){drawPlayer0(c,p);if(p.hitT>0){c.globalAlpha=Math.min(1,p.hitT*3)*.7;c.fillStyle='#fff';c.beginPath();c.arc(p.x,p.y+Math.sin(p.walk)*2,p.r*(1+p.pop*.25),0,7);c.fill();c.globalAlpha=1;}}
+function drawPlayer0(c,p){const t=p.team,r=p.r*(1+p.pop*.25),x=p.x,y=p.y,st=p.stage,bob=Math.sin(p.walk)*2,fz=G.frozen&&G.frozen.t===t;
   // sombra
   c.globalAlpha=.35;c.fillStyle='#000';c.beginPath();c.ellipse(x,y+r*.95,r*.9,r*.3,0,0,7);c.fill();c.globalAlpha=1;
   if(p.bot){c.drawImage(t.spr.orb,x-r,y-r+bob,r*2,r*2);return;}
@@ -682,8 +702,8 @@ function topGifter(t){let b=null;for(const p of G.list)if(p.team===t&&!p.bot&&(p
 function drawHud(c){const al=aliveTeams().slice().sort((a,b)=>b.tiles-a.tiles),rows=Math.max(3,al.length),RH=al.length>4?52:64,by=H-18-rows*RH-132,y0=by-8;
   {const g=c.createLinearGradient(0,by-70,0,by+40);g.addColorStop(0,'rgba(4,6,15,0)');g.addColorStop(1,'rgba(4,6,15,.92)');c.fillStyle=g;c.fillRect(0,by-70,W,110);c.fillStyle='rgba(4,6,15,.92)';c.fillRect(0,by+40,W,H-by-40);}
   // topo: rodada, tempo, jogadores
-  const humans=G.list.filter(p=>!p.bot&&p.team).length;glass(c,W-330,24,306,64,32);txt(c,`RODADA ${G.round}`,W-308,56,26,'#ffd34d');txt(c,`⏱ ${fmtT(G.roundT)}`,W-140,56,28,G.roundT<=10?'#ff6b6b':'#fff');
-  glass(c,W-330,96,306,46,23,.55);txt(c,`👥 ${humans} jogadores · meta ${SET.win}%`,W-177,119,20,'#cfe0ff','center',700);
+  const humans=G.list.filter(p=>!p.bot&&p.team).length;glass(c,W-330,24,306,64,32);txt(c,`RODADA ${G.round}`,W-308,56,26,'#ffd34d');txt(c,`⏱ ${fmtT(-G.roundT)}`,W-140,56,28,'#fff');
+  glass(c,W-330,96,306,46,23,.55);txt(c,`👥 ${humans} jogadores · vence a última cor`,W-177,119,20,'#cfe0ff','center',700);
   // legenda de presentes (gira)
   const L=LEGEND[G.legendI%LEGEND.length],la=Math.min(1,G.legendT*3,(4-G.legendT)*3);c.globalAlpha=cl(la,0,1);glass(c,24,24,470,96,22);
   txt(c,L.e,64,72,46,'#fff','center');txt(c,L.t,104,52,26,'#ffd34d');txt(c,L.d,104,90,22,'#fff','left',700);c.globalAlpha=1;
@@ -707,7 +727,7 @@ function drawHud(c){const al=aliveTeams().slice().sort((a,b)=>b.tiles-a.tiles),r
     rr(c,24,y,W-48,h,h/2);c.fillStyle=g;c.fill();c.lineWidth=2;c.strokeStyle=hexA(t.hi,.5);c.stroke();
     txt(c,String(i+1),52,cy,h*.5,'#ffd34d','center',900);c.drawImage(t.spr.icon,72,cy-h*.42,h*.84,h*.84);txt(c,t.n,74+h*.9,cy,h*.42,t.hi,'left',900);
     const bx=320,bw=260,pct=teamPct(t);rr(c,bx,cy-9,bw,18,9);c.fillStyle='rgba(255,255,255,.1)';c.fill();
-    const fw=Math.max(18,bw*Math.min(1,pct/Math.max(1,+SET.win)));const bgd=c.createLinearGradient(bx,0,bx+fw,0);bgd.addColorStop(0,t.dk);bgd.addColorStop(.7,t.c);bgd.addColorStop(1,'#fff');rr(c,bx,cy-9,fw,18,9);c.fillStyle=bgd;c.fill();
+    const fw=Math.max(18,bw*Math.min(1,pct/100));const bgd=c.createLinearGradient(bx,0,bx+fw,0);bgd.addColorStop(0,t.dk);bgd.addColorStop(.7,t.c);bgd.addColorStop(1,'#fff');rr(c,bx,cy-9,fw,18,9);c.fillStyle=bgd;c.fill();
     txt(c,pct.toFixed(0)+'%',bx+bw+14,cy,h*.42,'#fff','left',900);txt(c,'👤'+teamPlayers(t).length,bx+bw+100,cy,h*.34,'#cfe0ff','left',800);txt(c,'👑'+t.wins,bx+bw+175,cy,h*.34,'#ffd34d','left',800);
     const tg=topGifter(t);if(tg){avatar(c,tg,W-24-h/2-4,cy,h/2-2,tg.stage>=5?'#ffd34d':t.hi);txt(c,tg.name,W-24-h-12,cy,h*.3,'#fff','right',800);}});
   if(G.frozen){txt(c,`❄️ ${G.frozen.t.n} congelado ${Math.ceil(G.frozen.until-G.time)}s`,W/2,y0-30,26,'#cdefff','center',900);}}
@@ -737,7 +757,7 @@ let wl=null;async function wake(){try{if('wakeLock' in navigator&&!wl){wl=await 
 function closeCfg(){$('cfg').hidden=true;$('intro').hidden=true;}
 function syncCfg(){$('sSom').checked=SET.som;$('sMus').checked=SET.musica;$('vol').value=SET.vol;$('sQ').value=SET.q;$('sCam').checked=SET.cam;$('sBots').checked=SET.bots;
   $('sWin').value=SET.win;$('sTime').value=SET.time;$('sMax').value=SET.max;$('volB').textContent=SET.som?'🔊':'🔇';}
-function startGame(test){G.test=!!test;audioUnlock();fs();wake();closeCfg();$('tbar').hidden=!test;$('tstB').classList.toggle('act',!!test);G.auto=!!test;syncAutoBtn();
+function startGame(test){G.test=!!test;audioUnlock();fs();wake();closeCfg();$('tbar').hidden=!test;$('tstB').classList.toggle('act',!!test);G.auto=!!test;syncAutoBtn();balanceBots();
   if(test)toast('🧪 Modo teste: a simulação manda chat, curtidas e presentes falsos');}
 function bindUI(){const sv=JSON.parse(localStorage.getItem(PFX+'-cfg')||'{}');if(sv.u){$('u').value=sv.u;$('iu').value=sv.u;}if(sv.k){$('k').value=sv.k;$('ik').value=sv.k;}
   syncCfg();
@@ -783,7 +803,6 @@ function gift(name,dia,n){const u=fakeJoined();sendFake({type:'gift',data:{user:
 const TESTS=[
   ['💬 Entrar (cor)','j',()=>sendFake({type:'chat',data:{user:fakeUser(),comment:pick(['vermelho','verde','azul','1','2','3'])}})],
   ['👥 +10 jogadores','p',()=>{for(let i=0;i<10;i++)sendFake({type:'chat',data:{user:fakeUser(),comment:pick(aliveTeams().map(t=>t.k))}});}],
-  ['🎨 Cor nova','n',()=>{const free=COLORS.filter(c=>!teamByKey(c.k));if(free.length)sendFake({type:'chat',data:{user:fakeUser(),comment:pick(free).k}});}],
   ['❤️ 50 curtidas','l',()=>sendFake({type:'like',data:{user:fakeJoined(),likeCount:50}})],
   ['🌹 Rosa','1',()=>gift('Rose',1,1)],
   ['🌹 5 Rosas','2',()=>{const u=fakeJoined();for(let i=1;i<=5;i++)setTimeout(()=>sendFake({type:'gift',data:{user:u,giftName:'Rose',diamondCount:1,repeatCount:i,repeatEnd:i===5,giftType:1}}),i*150);}],
@@ -800,7 +819,7 @@ const TESTS=[
 function syncAutoBtn(){const b=$('autoBtn');if(b){b.innerHTML=(G.auto?'🤖 Simulação: LIGADA':'🤖 Simulação: DESLIGADA')+'<kbd>A</kbd>';b.classList.toggle('act',G.auto);}}
 function buildTest(){const T=$('tgrid');for(const [n,k,f] of TESTS){const b=document.createElement('button');b.innerHTML=n+`<kbd>${k.toUpperCase()}</kbd>`;b.onclick=e=>{e.stopPropagation();audioUnlock();f();};if(k==='a')b.id='autoBtn';T.appendChild(b);}}
 function autoSim(dt){if(!G.auto||G.phase!=='play')return;G.autoT-=dt;if(G.autoT>0)return;G.autoT=rnd(.35,1.1);const r=Math.random(),humans=G.list.filter(p=>!p.bot).length;
-  if(r<.3||humans<8){const ks=aliveTeams().map(t=>t.k);let k=pick(ks);if(Math.random()<.06){const free=COLORS.filter(c=>!teamByKey(c.k));if(free.length)k=pick(free).k;}
+  if(r<.3||humans<8){const ks=aliveTeams().map(t=>t.k);let k=pick(ks);
     if(humans<45)sendFake({type:'chat',data:{user:fakeUser(),comment:Math.random()<.2?COLORS.find(c=>c.k===k).num:k}});}
   else if(r<.75)sendFake({type:'like',data:{user:fakeJoined(),likeCount:ri(5,40)}});
   else if(r<.93)gift('Rose',1,ri(1,3));else if(r<.97)gift('Finger Heart',5,1);else if(r<.985)gift('Perfume',20,1);else if(r<.993)gift('Confetti',100,1);else if(r<.997)gift('Corgi',300,1);else gift('Lion',1000,1);}
@@ -810,7 +829,7 @@ function frame(now){requestAnimationFrame(frame);const real=(now-last)/1000,dt=M
   perf(Math.min(real,1));
   G.time+=dt;G.legendT+=dt;if(G.legendT>4){G.legendT=0;G.legendI++;}
   for(const f of G.feed)f.t+=dt;G.feed=G.feed.filter(f=>f.t<7);
-  if(G.phase==='play')updPlayers(dt);updFx(dt);if(G.phase==='play')guardPlayers();updRound(dt);updCam(dt);autoSim(dt);
+  if(G.phase==='play'){updPlayers(dt);updForce(dt);}updFx(dt);if(G.phase==='play')guardPlayers();updRound(dt);updCam(dt);autoSim(dt);
   draw();}
 function init(){resize();buildMap();buildBg();buildCommonSprites();buildFxSprites();for(const k of BASE)newTeam(k);newRound(true);buildTest();bindUI();
   CAM.x=W/2;CAM.y=MAPH/2;$('load').remove();requestAnimationFrame(frame);}
