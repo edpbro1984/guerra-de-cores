@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#070a18">
+<meta name="robots" content="noindex">
+<title>Guerra de Cores</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--gold:#ffd34d;--bg:#070a18}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none}
+#c{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}
+button{font-family:inherit;cursor:pointer}
+/* rodapé de controles (mesmo padrão do Guerra pelo Trono) */
+#bar{position:fixed;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:6;display:flex;gap:4px;opacity:.55;transition:opacity .3s}
+#bar:hover,#bar.on{opacity:1}
+#bar button{min-width:34px;height:34px;border-radius:10px;border:1px solid #ffffff40;background:#000000a6;color:#fff;font-weight:800;font-size:15px;padding:0 6px}
+#bar button.act{outline:2px solid var(--gold)}
+/* painel de teste */
+#tbar{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 16%);z-index:7;width:min(96vw,440px);max-height:42vh;overflow:auto;background:#0d1024ee;border:2px solid var(--gold);border-radius:14px;padding:6px 8px 8px;text-align:center}
+#tbar b{font-size:12px;color:var(--gold);letter-spacing:.06em}
+#tbar .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:5px}
+#tbar button{min-height:34px;border-radius:10px;border:1px solid #ffffff40;background:#ffffff14;color:#fff;font-weight:800;font-size:12.5px;padding:2px 4px;line-height:1.15}
+#tbar button kbd{display:block;font-size:9px;opacity:.55;font-family:inherit}
+#tbar button.act{background:var(--gold);color:#140b06}
+/* toasts */
+#toasts{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);z-index:5;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;width:94vw}
+.toast{background:#0b0f22d9;border:1px solid #ffffff30;border-radius:12px;padding:7px 12px;font-size:14px;font-weight:700;max-width:92vw;text-align:center;animation:tin .25s ease-out;transition:opacity .4s}
+@keyframes tin{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
+/* config (padrão dos outros jogos) */
+#cfg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;width:min(370px,calc(100vw - 20px));max-height:88vh;overflow:auto;background:#0d1024f5;border:2px solid var(--gold);border-radius:16px;padding:12px 14px}
+#cfg[hidden],#intro[hidden],[hidden]{display:none!important}
+#cfg h2{margin:12px 0 6px;font-size:13px;color:var(--gold);letter-spacing:.08em}
+#cfg input:not([type=range]):not([type=checkbox]),#cfg textarea,#cfg select{font:inherit;font-size:16px;width:100%;padding:10px;border-radius:10px;border:1px solid #ffffff44;background:#ffffff12;color:#fff;margin-bottom:6px}
+#cfg select option{background:#0d1024}
+#cfg button{font-weight:700;font-size:14px;width:100%;margin-top:5px;padding:10px;border-radius:10px;min-height:42px;border:1px solid #ffffff40;background:#ffffff14;color:#fff}
+#cfg .go{background:var(--gold);color:#140b06;border:0}#cfg .row{display:flex;gap:5px;align-items:center}#cfg .row button{margin-top:5px}
+#cfg .opt{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;padding:5px 0;border-bottom:1px solid #ffffff12}
+#cfg .opt select{width:auto;margin:0;padding:6px;font-size:14px}
+#cfg .opt input[type=checkbox]{width:22px;height:22px;accent-color:var(--gold)}
+#cfg .red{background:#c62a3a;border:0}
+#cfg p{margin:0 0 6px;font-size:13px;opacity:.85;word-break:break-word}#cfgX{position:sticky;top:0;float:right;width:auto!important;min-height:0!important;margin:0!important;padding:4px 10px!important}
+/* tela de entrada (padrão dos outros jogos) */
+#intro{position:fixed;inset:0;z-index:9;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 35%,#1c2a6acc,#070a18f5);text-align:center;padding:20px}
+#intro h1{margin:0;font-size:40px;font-weight:900;letter-spacing:.03em;line-height:1;background:linear-gradient(90deg,#ff3b5c,#ffd34d,#2bea7a,#3d8bff,#b65cff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 10px #000)}
+#intro h1 small{display:block;font-size:15px;letter-spacing:.3em;color:#fff;-webkit-text-fill-color:#fff;margin-top:8px;opacity:.8}
+#intro p{margin:0;opacity:.88;max-width:330px;font-size:15px}
+#iBox{width:min(86vw,330px);background:#0d1024e6;border:2px solid var(--gold);border-radius:16px;padding:10px 12px;text-align:left}
+#iBox label{display:block;font-size:12px;font-weight:800;color:var(--gold);margin:6px 0 3px}
+#iBox input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #ffffff40;background:#000a;color:#fff;font-size:16px}
+#iBox button{width:100%;margin-top:10px}
+#intro button{width:min(80vw,300px);padding:14px;border-radius:14px;border:0;font-weight:900;font-size:17px}
+#intro #iConn{background:var(--gold);color:#1a110a;border:0}
+#intro #demo{background:transparent;color:#fff;border:1px solid #ffffff55;font-size:15px}
+#intro #iTF{background:transparent;color:#fff;border:1px solid #ffffff33;font-size:13px;padding:10px}
+#ist{font-size:12px;opacity:.8;margin:6px 0 0!important;text-align:center}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:20;font-weight:800}
+#err{position:fixed;left:8px;right:8px;bottom:60px;z-index:30;background:#a01828;padding:8px;border-radius:8px;font-size:12px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="toasts"></div>
+<div id="bar"><button id="tstB" aria-label="Área de teste">🧪</button><button id="volB" aria-label="Som">🔊</button><button id="cfgB" aria-label="Configurações">⚙️</button><button id="fs" aria-label="Tela cheia">⛶</button></div>
+<div id="tbar" hidden><b>🧪 TESTE — os botões passam pelo mesmo caminho dos eventos da live</b><div class="grid" id="tgrid"></div></div>
+<div id="intro">
+  <h1>GUERRA<br>DE CORES<small>PINTE O MAPA COM O SEU TIME</small></h1>
+  <p>Digite uma <b>cor</b> no chat (vermelho, verde, azul, amarelo, roxo…) e vire uma bolinha com a sua foto pintando o mapa. Curtidas fazem você evoluir!</p>
+  <div id="iBox"><label>Seu @ do TikTok</label><input id="iu" placeholder="ex: edinhopb" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <label>Chave da API do Euler Stream</label><input id="ik" placeholder="cole a chave aqui" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <button id="iConn" class="go">🔗 Conectar à live e começar</button><p id="ist">O @ e a chave ficam salvos só neste aparelho.</p></div>
+  <button id="demo">▶ Só testar (sem live)</button>
+  <button id="iTF">🔌 Usar TikFinity (localhost:21213)</button>
+</div>
+<div id="cfg" role="dialog" aria-label="Configurações" hidden>
+  <button id="cfgX" aria-label="Fechar">✕</button>
+  <h2>OUTROS JOGOS</h2>
+  <div class="row"><button type="button" onclick="location.href='https://edpbro1984.github.io/guerra-moderna/'">🪖 Guerra Moderna</button><button type="button" onclick="location.href='https://edpbro1984.github.io/luna-vs-bolt/'">🤖 Luna vs Bolt</button></div>
+  <div class="row"><button type="button" onclick="location.href='https://edpbro1984.github.io/guerra-pelo-trono/'">👑 Guerra pelo Trono</button><button type="button" onclick="location.href='https://edpbro1984.github.io/guerra-de-robos/'">🤖 Guerra de Robôs</button></div>
+  <h2>CONEXÃO COM A LIVE</h2>
+  <input id="u" placeholder="@ do TikTok" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <input id="k" placeholder="Chave da API do Euler Stream" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <button id="go" class="go">Conectar</button>
+  <button id="sTF">🔌 Usar TikFinity (localhost:21213)</button>
+  <button id="hL">🔗 Gerar link que já conecta sozinho</button><textarea id="lnk" rows="3" hidden readonly></textarea>
+  <p id="st">Desconectado · os bots jogam sozinhos</p>
+  <h2>SOM</h2>
+  <div class="opt"><span>Som ligado</span><input type="checkbox" id="sSom"></div>
+  <div class="opt"><span>Música de fundo</span><input type="checkbox" id="sMus"></div>
+  <input id="vol" type="range" min="0" max="1" step="0.05" style="width:100%">
+  <h2>TELA</h2>
+  <div class="opt"><span>Qualidade gráfica</span><select id="sQ"><option value="auto">Automática (máxima que aguentar)</option><option value="0">Ultra</option><option value="1">Alta</option><option value="2">Média</option><option value="3">Leve</option></select></div>
+  <div class="opt"><span>Câmera passeia pelos times</span><input type="checkbox" id="sCam"></div>
+  <p id="sFps" style="margin:4px 0"></p>
+  <h2>JOGO</h2>
+  <div class="opt"><span>Bolinhas automáticas (bots)</span><input type="checkbox" id="sBots"></div>
+  <div class="opt"><span>Vence com</span><select id="sWin"><option value="50">50% do mapa</option><option value="60">60% do mapa</option><option value="70">70% do mapa</option><option value="80">80% do mapa</option></select></div>
+  <div class="opt"><span>Tempo da rodada</span><select id="sTime"><option value="180">3 min</option><option value="240">4 min</option><option value="300">5 min</option><option value="420">7 min</option><option value="600">10 min</option></select></div>
+  <div class="opt"><span>Máximo de times</span><select id="sMax"><option value="4">4</option><option value="6">6</option><option value="8">8</option></select></div>
+  <div class="row"><button id="sNext">⏭️ Nova rodada</button><button id="sZero">🗑️ Zerar placar</button></div>
+  <p style="margin-top:8px;opacity:.6">Tecla <b>S</b> abre/fecha este painel. Área de teste: botão 🧪 no rodapé.</p>
+  <details id="ghBox" style="margin-top:10px;opacity:.85"><summary style="cursor:pointer;font-size:12px;color:var(--gold);letter-spacing:.06em;padding:6px 0">🎁 Histórico de presentes</summary>
+  <p id="ghSum">Nenhum ainda.</p>
+  <div id="ghList" style="max-height:220px;overflow-y:auto;font-size:12px;line-height:1.5;opacity:.85"></div>
+  <div class="row"><button id="ghCsv">Baixar planilha</button><button id="ghClear">Apagar</button></div>
+  </details>
+  <button id="sExit" class="red">🚪 Sair do jogo</button>
+</div>
+<div id="load">⏳ Carregando…</div><div id="err" hidden></div>
+<script>
+window.addEventListener('error',e=>{const b=document.getElementById('err');if(b){b.hidden=false;b.textContent='Erro: '+(e.message||e);}});
+</script>
+<script src="js/live.js?v=1"></script>
+<script src="js/audio.js?v=1"></script>
+<script src="js/game.js?v=1"></script>
+<script>
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
+</script>
+</body>
+</html>
