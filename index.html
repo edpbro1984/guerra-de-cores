@@ -97,7 +97,8 @@ button{font-family:inherit;cursor:pointer}
   <div class="opt"><span>Câmera passeia pelos times</span><input type="checkbox" id="sCam"></div>
   <p id="sFps" style="margin:4px 0"></p>
   <h2>JOGO</h2>
-  <div class="opt"><span>Bolinhas automáticas (bots)</span><input type="checkbox" id="sBots"></div>
+  <div class="opt"><span>Bolinhas automáticas (bots) no teste</span><input type="checkbox" id="sBots"></div>
+  <div class="opt"><span>Live: 4 bots por cor (somem quando jogadores entram)</span><input type="checkbox" id="sLiveBots"></div>
   <div class="opt"><span>Vence com</span><select id="sWin"><option value="50">50% do mapa</option><option value="60">60% do mapa</option><option value="70">70% do mapa</option><option value="80">80% do mapa</option></select></div>
   <div class="opt"><span>Tempo da rodada</span><select id="sTime"><option value="180">3 min</option><option value="240">4 min</option><option value="300">5 min</option><option value="420">7 min</option><option value="600">10 min</option></select></div>
   <div class="opt"><span>Máximo de times</span><select id="sMax"><option value="4">4</option><option value="6">6</option><option value="8">8</option></select></div>
@@ -114,9 +115,9 @@ button{font-family:inherit;cursor:pointer}
 <script>
 window.addEventListener('error',e=>{const b=document.getElementById('err');if(b){b.hidden=false;b.textContent='Erro: '+(e.message||e);}});
 </script>
-<script src="js/live.js?v=8"></script>
-<script src="js/audio.js?v=8"></script>
-<script src="js/game.js?v=8"></script>
+<script src="js/live.js?v=9"></script>
+<script src="js/audio.js?v=9"></script>
+<script src="js/game.js?v=9"></script>
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
 </script>
