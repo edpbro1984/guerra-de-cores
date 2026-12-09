@@ -9,7 +9,7 @@
 /* ============================ CONFIG ============================ */
 const GAME_NAME='GUERRA DE CORES';          // troque aqui para renomear o jogo
 const PFX='gdc';                             // prefixo do localStorage / cache
-const SET=Object.assign({som:true,musica:true,vol:.8,q:'auto',cam:true,bots:true,win:60,time:240,max:8},
+const SET=Object.assign({som:true,musica:true,vol:.8,q:'auto',cam:true,bots:true,liveBots:false,win:60,time:240,max:8},
   (()=>{try{return JSON.parse(localStorage.getItem(PFX+'-set')||'{}');}catch(_){return{};}})());
 SET.max=3;   // só 3 cores: vermelho, verde, azul
 function saveSet(){try{localStorage.setItem(PFX+'-set',JSON.stringify(SET));}catch(_){}}
@@ -240,11 +240,16 @@ function updStage(p,why){const s=stageOf(p);if(s>p.stage){p.stage=s;p.pop=1;
     else{sfx('evolve');ring(p.x,p.y,p.team?p.team.hi:'#fff',120,.6);burst(p.x,p.y,p.team?p.team.hi:'#fff',22,300);
       if(!p.bot&&s>=3)feedSys(p,`evoluiu: ${STAGES[s].n}`,p.team);}}
   p.rT=radiusOf(p);}
-function balanceBots(){const alive=aliveTeams();for(const t of alive){const humans=teamPlayers(t).length,want=(SET.bots&&G.test)?Math.max(0,3-humans):0;   // bots só no modo teste (na live, nada de bot)
+// Bots: no TESTE completam até 3 por cor. Na LIVE só se ligar "4 bots por cor": cada jogador que entra elimina 1 bot
+// da sua cor e eles NÃO voltam, a não ser que a sala fique vazia (nenhum jogador de verdade).
+function balanceBots(){const alive=aliveTeams();const anyHuman=G.list.some(p=>!p.bot);
+  for(const t of alive){const humans=teamPlayers(t).length;let want=0;
+    if(G.test)want=SET.bots?Math.max(0,3-humans):0;
+    else if(SET.liveBots){if(!anyHuman||t.botCap==null)t.botCap=4;t.botCap=Math.min(t.botCap,Math.max(0,4-humans));want=t.botCap;}
     let bots=G.list.filter(p=>p.bot&&p.team===t);
     while(bots.length<want){const id='bot'+Math.random().toString(36).slice(2,7);const p={id,name:'',hash:hashStr(id),team:t,x:0,y:0,vx:0,vy:0,tx:0,ty:0,retT:0,likes:0,roses:0,coins:0,stage:0,r:13,rT:13,boost:0,beamT:9,walk:Math.random()*9,bot:true,pop:1,evo:0};
       const sp=spawnPoint(t);p.x=sp.x;p.y=sp.y;G.list.push(p);bots.push(p);}
-    while(bots.length>want){const b=bots.pop();b.dead=true;}}
+    while(bots.length>want){const b=bots.pop();b.dead=true;if(!G.test||G.phase==='play')burst(b.x,b.y,t.c,24,320);}}
   G.list=G.list.filter(p=>!p.dead&&p.team&&p.team.alive||(!p.bot&&p.team&&p.team.alive));}
 // fronteira de cada time (peças inimigas/livres coladas no território), recalculada poucas vezes por segundo
 // borda de cada time = peças DO PRÓPRIO time que encostam no inimigo. Os jogadores patrulham ali, sem sair da cor.
@@ -752,7 +757,7 @@ function fs(toggle){try{const d=document.documentElement;if(toggle&&document.ful
   if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen({navigationUI:'hide'}).catch(()=>{});screen.orientation&&screen.orientation.lock&&screen.orientation.lock('portrait').catch(()=>{});}catch(_){}}
 let wl=null;async function wake(){try{if('wakeLock' in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null);}}catch(_){}}
 function closeCfg(){$('cfg').hidden=true;$('intro').hidden=true;}
-function syncCfg(){$('sSom').checked=SET.som;$('sMus').checked=SET.musica;$('vol').value=SET.vol;$('sQ').value=SET.q;$('sCam').checked=SET.cam;$('sBots').checked=SET.bots;
+function syncCfg(){$('sSom').checked=SET.som;$('sMus').checked=SET.musica;$('vol').value=SET.vol;$('sQ').value=SET.q;$('sCam').checked=SET.cam;$('sBots').checked=SET.bots;$('sLiveBots').checked=!!SET.liveBots;
   $('sWin').value=SET.win;$('sTime').value=SET.time;$('sMax').value=SET.max;$('volB').textContent=SET.som?'🔊':'🔇';}
 function startGame(test){G.test=!!test;audioUnlock();fs();wake();closeCfg();$('tbar').hidden=!test;$('tstB').classList.toggle('act',!!test);G.auto=!!test;syncAutoBtn();balanceBots();
   if(test)toast('🧪 Modo teste: a simulação manda chat, curtidas e presentes falsos');}
@@ -775,6 +780,7 @@ function bindUI(){const sv=JSON.parse(localStorage.getItem(PFX+'-cfg')||'{}');if
   $('sQ').onchange=e=>{SET.q=e.target.value;QUAL.idx=SET.q==='auto'?0:+SET.q;saveSet();applyQuality();};
   $('sCam').onchange=e=>{SET.cam=e.target.checked;saveSet();if(!SET.cam)camOverview();};
   $('sBots').onchange=e=>{SET.bots=e.target.checked;saveSet();balanceBots();};
+  $('sLiveBots').onchange=e=>{SET.liveBots=e.target.checked;for(const t of G.teams)t.botCap=null;saveSet();balanceBots();};
   $('sWin').onchange=e=>{SET.win=+e.target.value;saveSet();};$('sTime').onchange=e=>{SET.time=+e.target.value;saveSet();};$('sMax').onchange=e=>{SET.max=+e.target.value;saveSet();};
   $('sNext').onclick=()=>{$('cfg').hidden=true;newRound(false);};
   $('sZero').onclick=()=>{if(!confirm('Zerar o placar (vitórias e evolução de todos)?'))return;for(const t of G.teams)t.wins=0;for(const p of G.list){p.likes=0;p.roses=0;p.coins=0;p.stage=0;p.evo=0;p.rT=15;}toast('🗑️ Placar zerado');};
