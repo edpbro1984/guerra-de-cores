@@ -712,11 +712,12 @@ function drawHud(c){const al=aliveTeams().slice().sort((a,b)=>b.tiles-a.tiles),r
   txt(c,L.e,64,72,46,'#fff','center');txt(c,L.t,104,52,26,'#ffd34d');txt(c,L.d,104,90,22,'#fff','left',700);c.globalAlpha=1;
   // faixa dos PRESENTES (acima do placar): cada presente na sua caixinha, passando da ESQUERDA p/ DIREITA
   // (cada caixa leva 10s pra cruzar a tela, em loop contínuo); o presente que acabou de chegar acende
-  {const TW=240,TH=70,gap=14,step=TW+gap,len=GIFTS.length*step,sp=(W+TW)/10,py=y0-TH-14;
-   c.save();c.beginPath();c.rect(0,py-4,W,TH+8);c.clip();const off=(G.time*sp)%len;
-   for(let k=0;k<GIFTS.length*2;k++){const i=k%GIFTS.length,g=GIFTS[i];let x=((i*step+off)%len)-step+(k>=GIFTS.length?len:0);if(x>W||x+TW<0)continue;
+  {const TW=240,TH=70,step=W/2,N=GIFTS.length,sp=(W+TW)/10,py=y0-TH-14,run=(W+TW+(N-1)*step)/sp,cyc=run+30,t=G.time%cyc;
+   // onda: as 6 caixas passam uma vez (a 1ª sai quando a 3ª entra), depois 30s de pausa e recomeça
+   c.save();c.beginPath();c.rect(0,py-4,W,TH+8);c.clip();
+   for(let i=0;i<N&&t<run;i++){const g=GIFTS[i],x=-TW+sp*t-i*step;if(x>W||x+TW<0)continue;
      const y=py,fx=GIFTFX[g.k],on=G.gbs.some(b=>b.g.k===g.k);
-     rr(c,x,y,TW,TH,16);c.fillStyle=on?hexA(fx.c,.45+.2*Math.sin(G.time*8)):'rgba(10,12,30,.85)';c.fill();c.lineWidth=on?3:2;c.strokeStyle=on?fx.c:hexA(fx.c,.7);c.stroke();
+     rr(c,x,y,TW,TH,16);c.fillStyle=on?hexA(fx.c,.27+.12*Math.sin(G.time*8)):'rgba(10,12,30,.51)';c.fill();c.lineWidth=on?3:2;c.strokeStyle=on?fx.c:hexA(fx.c,.7);c.stroke();
      txt(c,g.e,x+36,y+TH/2+2,40,'#fff','center');txt(c,GSHORT[g.k][0],x+68,y+23,21,on?'#fff':fx.c,'left',900);txt(c,GSHORT[g.k][1],x+68,y+50,18,'#fff','left',700);}
    c.restore();}
   // faixa da rodada + destaque
