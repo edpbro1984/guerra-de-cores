@@ -42,7 +42,7 @@ const GIFTS=[
   {min:300,max:999,k:'tempestade',e:'🌪️',t:'Corgi',d:'TEMPESTADE de raios'},
   {min:1000,max:1e9,k:'terremoto',e:'👑',t:'Leão',d:'TERREMOTO DA COROA'},
 ];
-const LEGEND=[{e:'💬',t:'Digite uma COR',d:'vermelho, verde ou azul'},{e:'⚔️',t:'Mais força',d:'empurra a outra cor'},{e:'❤️',t:'Curtidas',d:'evoluem e atiram mais forte'},{e:'🎁',t:'Presentes',d:'veja o efeito de cada um embaixo'}];
+const LEGEND=[{e:'💬',t:'Digite uma COR',d:'vermelho, verde ou azul'},{e:'⚔️',t:'Mais força',d:'empurra a outra cor'},{e:'❤️',t:'Curtidas',d:'evoluem e atiram mais forte'}];
 const GSHORT={rosa:['Rosa','+1 nível'],raio:['Coração','Raios'],meteoro:['Perfume','Meteoros'],gelo:['Confete','Congela'],tempestade:['Corgi','Tempestade'],terremoto:['Leão','Terremoto']};   // só o básico: presente + ação (vale qualquer presente da mesma faixa de moedas)
 /* ============================ UTIL ============================ */
 const $=id=>document.getElementById(id);
