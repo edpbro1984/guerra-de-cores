@@ -478,16 +478,16 @@ function updRound(dt){if(G.phase==='play'){G.roundT-=dt;const al=aliveTeams();co
 function endRound(t){if(!t)return;G.phase='win';G.winT=7;G.winner=t;t.wins++;sfx('win');
   G.winTop=G.list.filter(p=>p.team===t&&!p.bot).sort((a,b)=>(b.coins*10+b.likes)-(a.coins*10+a.likes)).slice(0,3);camOverview();}
 /* ============================ CÂMERA ============================ */
-// padrão: mapa inteiro. De tempos em tempos passeia suave até um time, fica alguns segundos e volta.
-const CAM={x:W/2,y:0,z:1,tx:W/2,ty:0,tz:1,mode:'over',t:0,next:14,cyc:0,ev:null};
+// padrão: mapa inteiro PARADO (como Crownquake). Raramente (~1,5 min) passeia suave até um time por 4s e volta.
+const CAM={x:W/2,y:0,z:1,tx:W/2,ty:0,tz:1,mode:'over',t:0,next:75,cyc:0,ev:null,cool:0};
 function camOverview(){CAM.mode='over';CAM.t=0;CAM.ev=null;}
-function camFocus(x,y,z,hold){if(G.phase!=='play')return;CAM.ev={x,y,z,until:G.time+(hold||3)};}
+function camFocus(x,y,z,hold){if(G.phase!=='play'||G.time<CAM.cool)return;CAM.cool=G.time+45;CAM.ev={x,y,z:Math.min(z,1.2),until:G.time+Math.min(hold||3,3)};}  // raro: no máx. 1 a cada 45s
 function updCam(dt){const over={x:W/2,y:MAPH/2,z:1};let tg=over;
-  if(CAM.ev){if(G.time>CAM.ev.until){CAM.ev=null;CAM.next=Math.max(CAM.next,10);}else tg=CAM.ev;}
+  if(CAM.ev){if(G.time>CAM.ev.until){CAM.ev=null;CAM.next=Math.max(CAM.next,60);}else tg=CAM.ev;}
   else if(SET.cam&&G.phase==='play'){CAM.next-=dt;
     if(CAM.mode==='over'&&CAM.next<=0){const al=aliveTeams();if(al.length){const t=al[CAM.cyc++%al.length];let sx=0,sy=0,n=0;for(const c of TILES)if(c.owner===t.i){sx+=c.cx;sy+=c.cy;n++;}
-        if(n){CAM.mode='team';CAM.t=0;CAM.team={x:sx/n,y:sy/n,z:1.45};}}CAM.next=20;}
-    if(CAM.mode==='team'){CAM.t+=dt;tg=CAM.team;if(CAM.t>6.5){CAM.mode='over';CAM.next=18;}}}
+        if(n){CAM.mode='team';CAM.t=0;CAM.team={x:sx/n,y:sy/n,z:1.22};}}CAM.next=90;}
+    if(CAM.mode==='team'){CAM.t+=dt;tg=CAM.team;if(CAM.t>4.5){CAM.mode='over';CAM.next=90;}}}
   const z=tg.z,hx=W/2/z,hy=MAPH/2/z;const tx=cl(tg.x,hx,W-hx),ty=cl(tg.y,hy,MAPH-hy);
   const k=1-Math.exp(-dt*1.25);CAM.x+=(tx-CAM.x)*k;CAM.y+=(ty-CAM.y)*k;CAM.z+=(z-CAM.z)*k;}
 /* ============================ SPRITES ============================ */
