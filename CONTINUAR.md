@@ -40,7 +40,7 @@ Observação do teste headless: o Chromium com canvas na GPU (swiftshader) para 
 Mapa de pentágonos sem buracos, tela em pé 9:16; times = cores, cor nova digitada abre time novo (até 8); jogador = bolinha com foto que pinta o mapa; curtidas aceleram e fazem **evoluir** (bolinha → pezinhos → criaturinha → guerreiro → alado → campeão); **5 rosas já viram campeão** com coroa, estrelas e raios; presentes médios = meteoros/gelo/tempestade; grande = terremoto da coroa; legenda girando mostrando o que cada presente faz; HUD como o print de referência (barras com %, jogadores, coroas, foto do maior apoiador, faixa da rodada, barra TEMPESTADE/METEOROS/GELO, feed de presentes); câmera mostra o mapa todo e de vez em quando passeia suave por um time e volta; visual premium brilhante (nada de pixel/Minecraft), rodar liso no **Samsung Galaxy A17** (qualidade começa no máximo e só baixa se cair abaixo de ~45 fps); som completo; tela de entrada e ajustes **no mesmo padrão dos outros jogos** (Guerra pelo Trono). Regra dos outros jogos: não pedir presentes de forma insistente.
 
 ## 5. Estado — checklist
-_Atualizado em 09/12/2026 (v1)._
+_Atualizado em 09/12/2026 (v2: HUD ancorado embaixo, botões do rodapé na lateral direita, cache gdc-v2)._
 - [x] Repositório criado, Pages ligado
 - [x] Ladrilho do Cairo (≈640 pentágonos), peças com brilho de vidro, borda brilhante na fronteira entre times, piscada ao capturar, brilho que passa pelo mapa
 - [x] Times dinâmicos: 3 iniciais, cor nova abre time (área livre ou pedaço do maior time, com animação), limite configurável, eliminação

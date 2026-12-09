@@ -10,7 +10,7 @@ Link do jogo: **https://edpbro1984.github.io/guerra-de-cores/** (abra no celular
 4. **▶ Só testar (sem live)**: abre o modo teste com público falso (chat, curtidas e presentes simulados) e o painel 🧪.
 5. Link que já conecta sozinho: ⚙️ → *Gerar link que já conecta sozinho* (não compartilhe, ele contém a sua chave).
 
-Botões no rodapé (canto de baixo, à direita): 🧪 teste · 🔊 som · ⚙️ ajustes · ⛶ tela cheia. No PC, a tecla **S** abre/fecha os ajustes.
+Botões na lateral direita da tela: 🧪 teste · 🔊 som · ⚙️ ajustes · ⛶ tela cheia. No PC, a tecla **S** abre/fecha os ajustes.
 
 ## 2. Como o público joga (comandos do chat)
 | Comentário | O que acontece |

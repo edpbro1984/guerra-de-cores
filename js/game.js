@@ -76,7 +76,7 @@ const cv=$('c'),ctx=cv.getContext('2d');let SC=1;   // SC = pixels reais por uni
 function resize(){const vw=innerWidth,vh=innerHeight;H=Math.max(1600,Math.round(W*vh/vw));
   const dpr=Math.min(devicePixelRatio||1,3);SC=Math.min(vw*dpr/W,1.6)*Q.s;cv.width=Math.round(W*SC);cv.height=Math.round(H*SC);
   const nMH=Math.round(H-hudH());if(nMH!==MH&&TILES.length){MH=nMH;}else MH=nMH;}
-function hudH(){return 560;}
+function hudH(){return 400;}
 /* ============================ MAPA (Cairo) ============================ */
 // ladrilho pentagonal do Cairo: grade de quadrados, cada quadrado com um segmento central (horizontal/vertical alternado).
 // Cada aresta da grade vira um pentágono. s=0,5486 deixa todos os lados iguais.
@@ -421,7 +421,8 @@ function glass(c,x,y,w,h,r,a){rr(c,x,y,w,h,r);c.fillStyle=`rgba(8,11,28,${a==nul
 function txt(c,s,x,y,size,col,align,weight){c.font=`${weight||800} ${size}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;c.textAlign=align||'left';c.textBaseline='middle';c.lineWidth=Math.max(3,size/6);c.strokeStyle='rgba(0,0,0,.75)';c.strokeText(s,x,y);c.fillStyle=col||'#fff';c.fillText(s,x,y);}
 function avatar(c,p,x,y,r,ring){c.save();c.beginPath();c.arc(x,y,r,0,7);c.closePath();c.fillStyle='#0008';c.fill();c.clip();if(p&&p.spr)c.drawImage(p.spr,x-r,y-r,r*2,r*2);c.restore();if(ring){c.lineWidth=3;c.strokeStyle=ring;c.beginPath();c.arc(x,y,r,0,7);c.stroke();}}
 function topGifter(t){let b=null;for(const p of G.list)if(p.team===t&&!p.bot&&(p.coins>0||p.likes>0)&&(!b||p.coins*10+p.likes>b.coins*10+b.likes))b=p;return b;}
-function drawHud(c){const y0=MAPH-10,al=aliveTeams().slice().sort((a,b)=>b.tiles-a.tiles);
+function drawHud(c){const al=aliveTeams().slice().sort((a,b)=>b.tiles-a.tiles),rows=Math.max(3,al.length),RH=al.length>4?52:64,by=H-18-rows*RH-132,y0=by-8;
+  {const g=c.createLinearGradient(0,by-70,0,by+40);g.addColorStop(0,'rgba(4,6,15,0)');g.addColorStop(1,'rgba(4,6,15,.92)');c.fillStyle=g;c.fillRect(0,by-70,W,110);c.fillStyle='rgba(4,6,15,.92)';c.fillRect(0,by+40,W,H-by-40);}
   // topo: rodada, tempo, jogadores
   const humans=G.list.filter(p=>!p.bot&&p.team).length;glass(c,W-330,24,306,64,32);txt(c,`RODADA ${G.round}`,W-308,56,26,'#ffd34d');txt(c,`⏱ ${fmtT(G.roundT)}`,W-140,56,28,G.roundT<=10?'#ff6b6b':'#fff');
   glass(c,W-330,96,306,46,23,.55);txt(c,`👥 ${humans} jogadores · meta ${SET.win}%`,W-177,119,20,'#cfe0ff','center',700);
@@ -435,7 +436,7 @@ function drawHud(c){const y0=MAPH-10,al=aliveTeams().slice().sort((a,b)=>b.tiles
     if(f.e){txt(c,f.e,w-120,fy,48,'#fff','center');txt(c,'x'+f.n,w-70,fy+4,42,'#fff','left',900);}
     c.globalAlpha=1;fy-=88;}
   // faixa da rodada + destaque
-  const by=y0+8;const bg=c.createLinearGradient(0,by,W,by);bg.addColorStop(0,'rgba(255,60,120,0)');bg.addColorStop(.5,'rgba(255,60,160,.9)');bg.addColorStop(1,'rgba(255,60,120,0)');c.fillStyle=bg;c.fillRect(0,by,W,3);
+  const bg=c.createLinearGradient(0,by,W,by);bg.addColorStop(0,'rgba(255,60,120,0)');bg.addColorStop(.5,'rgba(255,60,160,.9)');bg.addColorStop(1,'rgba(255,60,120,0)');c.fillStyle=bg;c.fillRect(0,by,W,3);
   glass(c,24,by+14,140,40,12,.8);txt(c,`RODADA ${G.round}`,94,by+34,20,'#fff','center',900);
   if(G.hi&&G.time-G.hiT<20){c.globalAlpha=cl(20-(G.time-G.hiT),0,1);const g=c.createLinearGradient(180,0,W,0);g.addColorStop(0,'#ffe48a');g.addColorStop(1,'#ff9f1a');txt(c,G.hi.slice(0,44),180,by+34,26,g,'left',900);c.globalAlpha=1;}
   // barra de habilidades
@@ -443,7 +444,7 @@ function drawHud(c){const y0=MAPH-10,al=aliveTeams().slice().sort((a,b)=>b.tiles
   AB.forEach(([k,e,n],i)=>{const x=24+i*(aw+10),on=G.ab[k]>G.time;glass(c,x,ay,aw,52,14,on?.9:.6);if(on){c.globalCompositeOperation='lighter';rr(c,x,ay,aw,52,14);c.fillStyle='rgba(255,200,80,'+(.25+.15*Math.sin(G.time*8))+')';c.fill();c.globalCompositeOperation='source-over';}
     txt(c,e,x+30,ay+27,28,'#fff','center');txt(c,n,x+54,ay+27,18,on?'#ffe48a':'#9aa6c8','left',900);});
   // ranking dos times
-  const ry=ay+66,rows=Math.max(3,al.length),rh=Math.min(64,(H-ry-14)/rows);
+  const ry=ay+66,rh=RH;
   al.forEach((t,i)=>{const y=ry+i*rh,h=rh-8,cy=y+h/2;const g=c.createLinearGradient(24,0,W-24,0);g.addColorStop(0,hexA(t.c,.38));g.addColorStop(.6,'rgba(10,12,30,.75)');g.addColorStop(1,'rgba(10,12,30,.85)');
     rr(c,24,y,W-48,h,h/2);c.fillStyle=g;c.fill();c.lineWidth=2;c.strokeStyle=hexA(t.hi,.5);c.stroke();
     txt(c,String(i+1),52,cy,h*.5,'#ffd34d','center',900);c.drawImage(t.spr.icon,72,cy-h*.42,h*.84,h*.84);txt(c,t.n,74+h*.9,cy,h*.42,t.hi,'left',900);

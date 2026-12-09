@@ -16,7 +16,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:#fff;font-family:syste
 #c{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}
 button{font-family:inherit;cursor:pointer}
 /* rodapé de controles (mesmo padrão do Guerra pelo Trono) */
-#bar{position:fixed;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:6;display:flex;gap:4px;opacity:.55;transition:opacity .3s}
+#bar{position:fixed;right:6px;top:42%;z-index:6;display:flex;flex-direction:column;gap:5px;opacity:.55;transition:opacity .3s}
 #bar:hover,#bar.on{opacity:1}
 #bar button{min-width:34px;height:34px;border-radius:10px;border:1px solid #ffffff40;background:#000000a6;color:#fff;font-weight:800;font-size:15px;padding:0 6px}
 #bar button.act{outline:2px solid var(--gold)}
@@ -114,9 +114,9 @@ button{font-family:inherit;cursor:pointer}
 <script>
 window.addEventListener('error',e=>{const b=document.getElementById('err');if(b){b.hidden=false;b.textContent='Erro: '+(e.message||e);}});
 </script>
-<script src="js/live.js?v=1"></script>
-<script src="js/audio.js?v=1"></script>
-<script src="js/game.js?v=1"></script>
+<script src="js/live.js?v=2"></script>
+<script src="js/audio.js?v=2"></script>
+<script src="js/game.js?v=2"></script>
 <script>
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
 </script>
