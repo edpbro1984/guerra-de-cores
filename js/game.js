@@ -35,15 +35,15 @@ const STAGES=[
   {n:'Guerreiro',likes:150},{n:'Cavaleiro Alado',likes:300},{n:'CAMPEÃO',likes:600}];
 // presentes: valor em moedas de UMA unidade do presente decide o efeito
 const GIFTS=[
-  {min:1,max:4,k:'rosa',e:'🌹',t:'Rosa (1)',d:'cresce e evolui · 5 = CAMPEÃO 👑'},
-  {min:5,max:19,k:'raio',e:'⚡',t:'5+ moedas',d:'vira guerreiro e dispara raios'},
-  {min:20,max:99,k:'meteoro',e:'☄️',t:'20+ moedas',d:'CHUVA DE METEOROS no inimigo'},
-  {min:100,max:299,k:'gelo',e:'❄️',t:'100+ moedas',d:'ERA DO GELO: congela o líder'},
-  {min:300,max:999,k:'tempestade',e:'🌪️',t:'300+ moedas',d:'TEMPESTADE de raios'},
-  {min:1000,max:1e9,k:'terremoto',e:'👑',t:'1000+ moedas',d:'TERREMOTO DA COROA'},
+  {min:1,max:4,k:'rosa',e:'🌹',t:'Rosa',d:'cresce e evolui · 5 = CAMPEÃO 👑'},
+  {min:5,max:19,k:'raio',e:'⚡',t:'Coração',d:'vira guerreiro e dispara raios'},
+  {min:20,max:99,k:'meteoro',e:'☄️',t:'Perfume',d:'CHUVA DE METEOROS no inimigo'},
+  {min:100,max:299,k:'gelo',e:'❄️',t:'Confete',d:'ERA DO GELO: congela o líder'},
+  {min:300,max:999,k:'tempestade',e:'🌪️',t:'Corgi',d:'TEMPESTADE de raios'},
+  {min:1000,max:1e9,k:'terremoto',e:'👑',t:'Leão',d:'TERREMOTO DA COROA'},
 ];
 const LEGEND=[{e:'💬',t:'Digite uma COR',d:'vermelho, verde ou azul'},{e:'⚔️',t:'Mais força',d:'empurra a outra cor'},{e:'❤️',t:'Curtidas',d:'evoluem e atiram mais forte'},{e:'🎁',t:'Presentes',d:'veja o efeito de cada um embaixo'}];
-const GSHORT={rosa:['Rosa · 1','Sobe 1 nível'],raio:['5+ moedas','Guerreiro + raios'],meteoro:['20+ moedas','Chuva de meteoros'],gelo:['100+ moedas','Congela o líder'],tempestade:['300+ moedas','Tempestade raios'],terremoto:['1000+ moedas','Terremoto coroa']};
+const GSHORT={rosa:['Rosa','+1 nível'],raio:['Coração','Raios'],meteoro:['Perfume','Meteoros'],gelo:['Confete','Congela'],tempestade:['Corgi','Tempestade'],terremoto:['Leão','Terremoto']};   // só o básico: presente + ação (vale qualquer presente da mesma faixa de moedas)
 /* ============================ UTIL ============================ */
 const $=id=>document.getElementById(id);
 const rnd=(a,b)=>a+Math.random()*(b-a),ri=(a,b)=>Math.floor(rnd(a,b+1)),pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -710,12 +710,15 @@ function drawHud(c){const al=aliveTeams().slice().sort((a,b)=>b.tiles-a.tiles),r
   // legenda de presentes (gira)
   const L=LEGEND[G.legendI%LEGEND.length],la=Math.min(1,G.legendT*3,(4-G.legendT)*3);c.globalAlpha=cl(la,0,1);glass(c,24,24,470,96,22);
   txt(c,L.e,64,72,46,'#fff','center');txt(c,L.t,104,52,26,'#ffd34d');txt(c,L.d,104,90,22,'#fff','left',700);c.globalAlpha=1;
-  // card fixo dos PRESENTES (acima do placar): ensina o efeito de cada presente; o que acabou de chegar acende
-  {const cols=3,gap=10,TW=(W-48-gap*(cols-1))/cols,TH=66,py=y0-TH*2-gap-14;
-   glass(c,18,py-40,W-36,TH*2+gap+52,20,.62);txt(c,'🎁 PRESENTES E O QUE FAZEM',W/2,py-19,20,'#ffd34d','center',900);
-   GIFTS.forEach((g,i)=>{const x=24+(i%cols)*(TW+gap),y=py+Math.floor(i/cols)*(TH+gap),fx=GIFTFX[g.k],on=G.gbs.some(b=>b.g.k===g.k);
-     rr(c,x,y,TW,TH,14);c.fillStyle=on?hexA(fx.c,.45+.2*Math.sin(G.time*8)):'rgba(10,12,30,.8)';c.fill();c.lineWidth=on?3:1.5;c.strokeStyle=on?fx.c:hexA(fx.c,.55);c.stroke();
-     txt(c,g.e,x+32,y+TH/2+2,36,'#fff','center');txt(c,GSHORT[g.k][0],x+60,y+21,19,on?'#fff':fx.c,'left',900);txt(c,GSHORT[g.k][1],x+60,y+46,17,'#fff','left',700);});}
+  // faixa dos PRESENTES (acima do placar): cada presente na sua caixinha, passando da ESQUERDA p/ DIREITA
+  // (cada caixa leva 10s pra cruzar a tela, em loop contínuo); o presente que acabou de chegar acende
+  {const TW=240,TH=70,gap=14,step=TW+gap,len=GIFTS.length*step,sp=(W+TW)/10,py=y0-TH-14;
+   c.save();c.beginPath();c.rect(0,py-4,W,TH+8);c.clip();const off=(G.time*sp)%len;
+   for(let k=0;k<GIFTS.length*2;k++){const i=k%GIFTS.length,g=GIFTS[i];let x=((i*step+off)%len)-step+(k>=GIFTS.length?len:0);if(x>W||x+TW<0)continue;
+     const y=py,fx=GIFTFX[g.k],on=G.gbs.some(b=>b.g.k===g.k);
+     rr(c,x,y,TW,TH,16);c.fillStyle=on?hexA(fx.c,.45+.2*Math.sin(G.time*8)):'rgba(10,12,30,.85)';c.fill();c.lineWidth=on?3:2;c.strokeStyle=on?fx.c:hexA(fx.c,.7);c.stroke();
+     txt(c,g.e,x+36,y+TH/2+2,40,'#fff','center');txt(c,GSHORT[g.k][0],x+68,y+23,21,on?'#fff':fx.c,'left',900);txt(c,GSHORT[g.k][1],x+68,y+50,18,'#fff','left',700);}
+   c.restore();}
   // faixa da rodada + destaque
   const bg=c.createLinearGradient(0,by,W,by);bg.addColorStop(0,'rgba(255,60,120,0)');bg.addColorStop(.5,'rgba(255,60,160,.9)');bg.addColorStop(1,'rgba(255,60,120,0)');c.fillStyle=bg;c.fillRect(0,by,W,3);
   glass(c,24,by+14,140,40,12,.8);txt(c,`RODADA ${G.round}`,94,by+34,20,'#fff','center',900);
