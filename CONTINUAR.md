@@ -40,6 +40,15 @@ Observação do teste headless: o Chromium com canvas na GPU (swiftshader) para 
 Mapa de pentágonos sem buracos, tela em pé 9:16; times = cores, cor nova digitada abre time novo (até 8); jogador = bolinha com foto que pinta o mapa; curtidas aceleram e fazem **evoluir** (bolinha → pezinhos → criaturinha → guerreiro → alado → campeão); **5 rosas já viram campeão** com coroa, estrelas e raios; presentes médios = meteoros/gelo/tempestade; grande = terremoto da coroa; legenda girando mostrando o que cada presente faz; HUD como o print de referência (barras com %, jogadores, coroas, foto do maior apoiador, faixa da rodada, barra TEMPESTADE/METEOROS/GELO, feed de presentes); câmera mostra o mapa todo e de vez em quando passeia suave por um time e volta; visual premium brilhante (nada de pixel/Minecraft), rodar liso no **Samsung Galaxy A17** (qualidade começa no máximo e só baixa se cair abaixo de ~45 fps); som completo; tela de entrada e ajustes **no mesmo padrão dos outros jogos** (Guerra pelo Trono). Regra dos outros jogos: não pedir presentes de forma insistente.
 
 ## 5. Estado — checklist
+
+### v5 — feito (09/12/2026, pedido do Edson)
+- [x] Só 3 cores fixas (vermelho, verde, azul; `SET.max=3`); cor de fora entra no time com menos gente.
+- [x] TODOS os jogadores atiram nos jogadores inimigos (qualquer nível): `enemiesNear`/`volley`/`fireBeam(p,q,pow)`; o tiro dá tranco e piscada no alvo e soma FORÇA ao time (`addForce`), não toma chão.
+- [x] Território anda pela FORÇA: `updForce` (força = jogadores × evolução × curtidas + golpes recentes); entre cores vizinhas a mais forte empurra a outra, mais rápido quanto maior a diferença.
+- [x] Presentes grandes/combos continuam marcando antes ("-N") o pedaço que o outro vai perder (`pushFront` com `pre`).
+- [x] Partida só acaba quando sobrar UMA cor (sem meta de % nem tempo; relógio conta para cima).
+- [x] Bots só no modo teste (na live, nenhum bot).
+
 _Atualizado em 09/12/2026 (v4: EMPURRA-EMPURRA, cache gdc-v4, scripts ?v=4)._
 
 ### v4 — feito (correção do Edson: "cada um fica dentro da sua cor, o território cresce EMPURRANDO o outro")
