@@ -26,13 +26,19 @@ Botões na lateral direita da tela: 🧪 teste · 🔊 som · ⚙️ ajustes · 
 - Quem manda curtida ou presente sem ter entrado vai automaticamente para o time com menos gente.
 - Mensagens compridas (mais de 3 palavras) não trocam de time, para "obrigado pela rosa" não abrir o time Rosa.
 
+## 2b. Como o mapa funciona (v4: empurra-empurra)
+- Cada time é **uma região só**, sem ilhas. Os jogadores ficam **sempre dentro da própria cor**, espalhados pela borda com o inimigo.
+- Quem tem mais gente, curtidas e presentes **empurra a borda** para dentro do inimigo. Todo ataque (raios, rosas, meteoros, tempestade, terremoto) só toma peças **coladas na borda** de quem atacou.
+- Antes de um ataque grande cair, as peças que o inimigo vai perder piscam na cor do atacante com o número (ex.: **-24**), e viram em cascata da borda para dentro.
+- Se um pedaço de um time ficar cortado do resto, ele é absorvido por quem cercou. Time sem peças é eliminado.
+
 ## 3. Evolução por curtidas
 | Etapa | Curtidas | Visual |
 |---|---|---|
 | 1. Bolinha | 0 | foto no círculo com aro do time |
 | 2. Pezinhos | 20 | bolinha com perninhas andando |
 | 3. Criaturinha | 60 | ganha orelhinhas e bracinhos |
-| 4. Guerreiro | 150 | ombreiras de metal e espada, pinta as peças vizinhas, dispara 1 raio de vez em quando |
+| 4. Guerreiro | 150 | ombreiras de metal e espada, empurra mais rápido, dispara 1 raio de vez em quando |
 | 5. Cavaleiro Alado | 300 | asas batendo, brilho, 2 estrelas, dispara 2 raios |
 | 6. CAMPEÃO | 600 | coroa, anel dourado, capa, 3 estrelas, **rajadas de 3–5 raios grossos** que explodem e conquistam peças |
 
@@ -41,12 +47,12 @@ Curtidas também dão um turbo de velocidade por alguns segundos.
 ## 4. Presentes (o efeito depende do valor de UMA unidade do presente)
 | Presente | Efeito |
 |---|---|
-| 🌹 **Rosa (1 moeda)** | a bolinha cresce, sobe 1 etapa, pétalas e captura em volta. **5 rosas = CAMPEÃO** (coroa + raios). Combo de 10+ = chuva de rosas |
+| 🌹 **Rosa (1 moeda)** | a bolinha cresce, sobe 1 etapa, pétalas e empurra a borda na frente dela. **5 rosas = CAMPEÃO** (coroa + raios). Combo de 10+ = chuva de rosas |
 | ⚡ **5–19 moedas** | vira no mínimo Guerreiro, turbo e uma **rajada de raios** |
-| ☄️ **20–99 moedas** | **CHUVA DE METEOROS** na fronteira inimiga (cada meteoro pinta uma área) |
-| ❄️ **100–299 moedas** | **ERA DO GELO**: congela o time líder (não anda) e o seu time conquista o gelo mais rápido |
-| 🌪️ **300–999 moedas** | **TEMPESTADE** de raios caindo no inimigo por vários segundos |
-| 👑 **1000+ moedas** | **TERREMOTO DA COROA**: onda dourada gigante que conquista uma área enorme |
+| ☄️ **20–99 moedas** | **CHUVA DE METEOROS** colada na borda inimiga (cada meteoro empurra a borda, com prévia -8) |
+| ❄️ **100–299 moedas** | **ERA DO GELO**: congela o time líder (não anda e não conquista) e o seu time empurra o gelo mais rápido |
+| 🌪️ **300–999 moedas** | **TEMPESTADE** de raios caindo na borda do inimigo por vários segundos |
+| 👑 **1000+ moedas** | **TERREMOTO DA COROA**: onda dourada gigante que empurra uma faixa enorme da borda |
 
 Cada presente mostra um **anúncio grande com a foto e o nome** de quem mandou. Todo presente acima de rosa já transforma em Campeão (exceto ⚡, que dá Guerreiro). A legenda gira no canto de cima mostrando isso para o público.
 

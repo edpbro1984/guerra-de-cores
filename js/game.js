@@ -111,13 +111,13 @@ function newTeam(k){const c=colorOf(k);let t=G.teams.find(x=>x.k===k);
   t.alive=true;t.tiles=0;t.bornT=G.time;return t;}
 function teamPct(t){return TILES.length?t.tiles/TILES.length*100:0;}
 function teamPlayers(t){return G.list.filter(p=>p.team===t&&!p.bot);}
-function partition(teams){   // divide o mapa em fatias (Voronoi com sementes em volta do centro)
-  const n=teams.length,cx=W/2,cy=MAPH/2,off=rnd(0,Math.PI*2);
-  const seeds=teams.map((t,i)=>{const a=off+i/n*Math.PI*2;return{t,x:cx+Math.cos(a)*W*.42,y:cy+Math.sin(a)*MAPH*.42};});
-  for(const tile of TILES){let b=null,bd=1e18;for(const s of seeds){const d=(tile.cx-s.x)**2+(tile.cy-s.y)**2*.8;if(d<bd){bd=d;b=s;}}tile.owner=b.t.i;tile.prog=0;tile.flash=0;tile.ice=0;}
-  recount();}
+function partition(teams){   // v4: cunhas a partir do centro: cada time começa com UMA região grande e contínua
+  const n=teams.length,cx=W/2,cy=MAPH/2,off=rnd(0,Math.PI*2),TAU=Math.PI*2;
+  for(const tile of TILES){let a=Math.atan2((tile.cy-cy)/MAPH,(tile.cx-cx)/W)-off;a=((a%TAU)+TAU)%TAU;
+    tile.owner=teams[Math.min(n-1,Math.floor(a/TAU*n))].i;tile.prog=0;tile.flash=0;tile.ice=0;}
+  RES.clear();recount();consolidate();FLASH.length=0;for(const t of TILES)t.flash=0;}
 function recount(){for(const t of G.teams)t.tiles=0;for(const tile of TILES)if(tile.owner>=0)G.teams[tile.owner].tiles++;}
-function setOwner(tile,ti,quiet){if(tile.owner===ti)return;const old=tile.owner;if(old>=0)G.teams[old].tiles--;tile.owner=ti;tile.prog=0;tile.pt=-1;if(ti>=0)G.teams[ti].tiles++;
+function setOwner(tile,ti,quiet){if(tile.owner===ti)return;const old=tile.owner;tile.ice=0;TDIRTY=true;if(old>=0)G.teams[old].tiles--;tile.owner=ti;tile.prog=0;tile.pt=-1;if(ti>=0)G.teams[ti].tiles++;
   if(tile.flash<=0)FLASH.push(tile);tile.flash=1;drawTile(tile);for(const n of tile.nb)drawTile(n);if(!quiet)sfx('cap');
   if(old>=0&&G.teams[old].tiles<=0&&G.teams[old].alive)eliminate(G.teams[old]);}
 function eliminate(t){t.alive=false;banner(`💀 TIME ${t.n} ELIMINADO`,t.c,2.6);sfx('elim');
@@ -128,14 +128,71 @@ function openTeam(k,by){const max=+SET.max;if(aliveTeams().length>=max){if(by)to
   // procura área livre; senão corta um pedaço do maior time
   let seed=TILES.find(x=>x.owner<0);let fromT=null;
   if(!seed){fromT=aliveTeams().filter(x=>x!==t).sort((a,b)=>b.tiles-a.tiles)[0];if(!fromT){t.alive=false;return null;}
-    const own=TILES.filter(x=>x.owner===fromT.i);// prefere uma peça bem dentro do território (longe da fronteira)
-    let best=null,bs=-1;for(let n=0;n<40;n++){const c=pick(own);let sc=0;for(const m of c.nb)if(m.owner===fromT.i){sc++;for(const o of m.nb)if(o.owner===fromT.i)sc+=.2;}if(sc>bs){bs=sc;best=c;}}seed=best;}
-  const want=Math.max(16,Math.round(TILES.length*.055)),got=[seed],seen=new Set([seed.id]);
+    // v4: nasce na BEIRA do mapa, dentro do maior time, o mais longe possível dos outros times (região contínua)
+    const own=TILES.filter(x=>x.owner===fromT.i),d=new Map(),q=[];
+    for(const c of own)if(c.nb.some(m=>m.owner!==fromT.i)){d.set(c.id,0);q.push(c);}
+    for(let h=0;h<q.length;h++)for(const m of q[h].nb)if(m.owner===fromT.i&&!d.has(m.id)){d.set(m.id,d.get(q[h].id)+1);q.push(m);}
+    const edge=own.filter(c=>c.nb.length<5||c.cx<CS*.8||c.cx>W-CS*.8||c.cy<CS*.8||c.cy>MAPH-CS*.8);
+    let best=null,bs=-1;for(const c of (edge.length?edge:own)){const v=(d.has(c.id)?d.get(c.id):30)+Math.random()*.8;if(v>bs){bs=v;best=c;}}seed=best;}
+  const want=Math.min(Math.max(16,Math.round(TILES.length*.055)),fromT?Math.floor(fromT.tiles*.5):999),got=[seed],seen=new Set([seed.id]);
   for(let q=0;q<got.length&&got.length<want;q++)for(const m of got[q].nb)if(!seen.has(m.id)&&(m.owner<0||m.owner===(fromT?fromT.i:-1))&&got.length<want){seen.add(m.id);got.push(m);}
   got.forEach((x,n)=>G.openQ.push({tile:x,ti:t.i,at:G.time+.35+n*.05}));
   t.tiles=0;t.seed={x:seed.cx,y:seed.cy};t.pending=got.length;
   fx({k:'open',x:seed.cx,y:seed.cy,c:t.c,life:2.2,r:0});burst(seed.cx,seed.cy,t.hi,40,420);
   banner(`🎨 NOVO TIME: ${t.n}!`,t.c,2.8);sfx('open');camFocus(seed.cx,seed.cy,1.45,4);balanceBots();return t;}
+/* ============================ TERRITÓRIO (empurra-empurra, v4) ============================ */
+// Cada time é UMA região contínua. Toda conquista (curtidas, raios, rosas, meteoros, tempestade, terremoto)
+// só pega peças inimigas ENCOSTADAS na borda do atacante e avança como onda da borda para dentro. Nunca cria ilhas.
+const RES=new Map();let TDIRTY=false;      // RES: peça já reservada por um ataque em andamento (prévia) → time
+function canGain(t){return !!(t&&t.alive&&!(G.frozen&&G.frozen.t===t));}   // time congelado não conquista
+// "frente de batalha": peças inimigas coladas no território do time
+function frontierOf(t,victim){const out=[];if(!t)return out;const ti=t.i;
+  for(const c of TILES){if(c.owner===ti||RES.has(c.id))continue;if(victim&&c.owner!==victim.i)continue;
+    for(const m of c.nb)if(m.owner===ti){out.push(c);break;}}return out;}
+// plano de avanço: n peças a partir da borda mais perto de (x,y). Cresce mais ao longo da borda que para dentro
+// (faixa colada na borda). pd = camada (0 = encosta no atacante); cada peça tem um "pai" numa camada anterior.
+function planPush(t,n,x,y,victim){if(!canGain(t)||n<=0)return[];
+  let F=frontierOf(t,victim);if(!F.length&&victim){victim=null;F=frontierOf(t,null);}if(!F.length)return[];
+  let s=null;if(x==null)s=pick(F);else{let bd=1e18;for(const c of F){const d=(c.cx-x)**2+(c.cy-y)**2;if(d<bd){bd=d;s=c;}}}
+  const inF=new Set();for(const c of F)inF.add(c.id);
+  const seen=new Set([s.id]),open=[s],plan=[];s.pd=0;
+  while(plan.length<n&&open.length){let bi=0,bs=1e18;
+    for(let i=0;i<open.length;i++){const c=open[i],sc=Math.hypot(c.cx-s.cx,c.cy-s.cy)+c.pd*CS*.8;if(sc<bs){bs=sc;bi=i;}}
+    const c=open[bi];open[bi]=open[open.length-1];open.pop();plan.push(c);
+    for(const m of c.nb){if(m.owner===t.i||seen.has(m.id)||RES.has(m.id))continue;if(victim&&m.owner!==victim.i)continue;
+      seen.add(m.id);m.pd=inF.has(m.id)?0:c.pd+1;open.push(m);}}
+  return plan;}
+// ataque: prévia (peças piscando na cor do atacante com "-N", na borda dele) e depois viram em cascata da borda para dentro
+function pushFront(t,n,o){o=o||{};const plan=planPush(t,Math.round(n),o.x,o.y,o.victim);if(!plan.length)return plan;
+  const pre=o.pre!=null?o.pre:(plan.length>=6?.6:0),step=o.step||.075,t0=G.time+pre;let maxd=0,sx=0,sy=0;
+  for(const c of plan){RES.set(c.id,t.i);if(c.pd>maxd)maxd=c.pd;sx+=c.cx;sy+=c.cy;
+    G.openQ.push({tile:c,ti:t.i,at:t0+c.pd*step+Math.random()*step*.55,push:1,gold:o.gold});}
+  plan.x=sx/plan.length;plan.y=sy/plan.length;
+  if(pre>0&&plan.length>=3)fx({k:'preview',tiles:plan,team:t,c:t.c,hi:t.hi,n:plan.length,x:plan.x,y:plan.y,pre,life:pre+maxd*step+.5});
+  return plan;}
+// garante UMA região por time: um bolsão que ficou solto é absorvido pelo vizinho que mais encosta nele
+function consolidate(){TDIRTY=false;let fixed=false;
+  for(let pass=0;pass<6;pass++){const comp=new Int32Array(TILES.length).fill(-1),by={};fixed=false;
+    for(const c of TILES){if(c.owner<0||comp[c.id]>=0)continue;const L=[c];comp[c.id]=c.id;
+      for(let q=0;q<L.length;q++)for(const m of L[q].nb)if(m.owner===c.owner&&comp[m.id]<0){comp[m.id]=c.id;L.push(m);}
+      (by[c.owner]||(by[c.owner]=[])).push(L);}
+    for(const k in by){const parts=by[k];if(parts.length<2)continue;parts.sort((a,b)=>b.length-a.length);
+      for(let i=1;i<parts.length;i++){const cnt={};for(const c of parts[i])for(const m of c.nb)if(m.owner>=0&&m.owner!==+k)cnt[m.owner]=(cnt[m.owner]||0)+1;
+        let best=-1,bc=0;for(const o in cnt)if(cnt[o]>bc&&G.teams[o].alive){bc=cnt[o];best=+o;}if(best<0)continue;
+        for(const c of parts[i]){RES.delete(c.id);setOwner(c,best,true);}fixed=true;}
+      if(fixed)break;}
+    if(!fixed)break;}
+  TDIRTY=fixed;}
+// tiro/raio/meteoro mira a frente de batalha; espalha os alvos (longe dos últimos)
+function pickFront(team,avoid){const F=frontierOf(team);if(!F.length)return null;let best=null,bs=-1;
+  for(let n=0;n<14;n++){const c=F[(Math.random()*F.length)|0];let md=400;if(avoid)for(const a of avoid){const d=Math.hypot(a.x-c.cx,a.y-c.cy);if(d<md)md=d;}
+    const sc=md+Math.random()*40;if(sc>bs){bs=sc;best=c;}}return best;}
+function frontierNear(p,range,avoid,F){F=F||frontierOf(p.team);let best=null,bd=1e18;
+  for(const c of F){if(avoid&&avoid.has(c.id))continue;const d=(c.cx-p.x)**2+(c.cy-p.y)**2;if(d>range*range)continue;const sc=d*rnd(.5,1.5);if(sc<bd){bd=sc;best=c;}}return best;}
+// teste: cada time vivo tem UMA região? (lista os que não têm)
+function connCheck(){const bad=[];for(const t of aliveTeams()){const own=TILES.filter(c=>c.owner===t.i);if(!own.length){if(!t.pending)bad.push(t.k+':0');continue;}
+  const seen=new Set([own[0].id]),q=[own[0]];for(let h=0;h<q.length;h++)for(const m of q[h].nb)if(m.owner===t.i&&!seen.has(m.id)){seen.add(m.id);q.push(m);}
+  if(seen.size!==own.length)bad.push(t.k+':'+seen.size+'/'+own.length);}return bad;}
 /* ============================ JOGADORES ============================ */
 const FACES=['😀','😎','🤠','🥳','😺','🐶','🦊','🐼','🐸','🦁','🐯','🐵','🤖','👽','🐻','🐨','🐰','🦄','🐲','🐧'];
 function avatarSprite(p){const S=128,c=mk(S,S),x=c.getContext('2d');x.save();x.beginPath();x.arc(S/2,S/2,S/2-1,0,7);x.clip();
@@ -162,7 +219,7 @@ function stageOf(p){let s=0;for(let i=0;i<STAGES.length;i++)if(p.likes>=STAGES[i
 // tamanho da bolinha: pequena no começo (mapa legível), cresce com a evolução
 function radiusOf(p){return 15+p.stage*4.6+Math.min(12,p.roses*1.1)+Math.min(8,Math.sqrt(p.coins)*.8);}
 function updStage(p,why){const s=stageOf(p);if(s>p.stage){p.stage=s;p.pop=1;
-    if(s===5){banner(`👑 ${p.name} virou CAMPEÃO do ${p.team?p.team.n:''}!`,'#ffd34d',2.6);sfx('champ');ring(p.x,p.y,'#ffd34d',260,1);ring(p.x,p.y,'#fff',180,.7);captureCircle(p.x,p.y,110,p.team,.6);burst(p.x,p.y,'#ffe68a',60,560);sparkle(p.x,p.y,'#ffe68a',24,240);p.beamT=.4;if(!p.bot)camFocus(p.x,p.y,1.5,3.2);}
+    if(s===5){banner(`👑 ${p.name} virou CAMPEÃO do ${p.team?p.team.n:''}!`,'#ffd34d',2.6);sfx('champ');ring(p.x,p.y,'#ffd34d',260,1);ring(p.x,p.y,'#fff',180,.7);if(p.team)pushFront(p.team,10,{x:p.x,y:p.y,pre:.5});burst(p.x,p.y,'#ffe68a',60,560);sparkle(p.x,p.y,'#ffe68a',24,240);p.beamT=.4;if(!p.bot)camFocus(p.x,p.y,1.5,3.2);}
     else{sfx('evolve');ring(p.x,p.y,p.team?p.team.hi:'#fff',120,.6);burst(p.x,p.y,p.team?p.team.hi:'#fff',22,300);
       if(!p.bot&&s>=3)feedSys(p,`evoluiu: ${STAGES[s].n}`,p.team);}}
   p.rT=radiusOf(p);}
@@ -173,43 +230,62 @@ function balanceBots(){const alive=aliveTeams();for(const t of alive){const huma
     while(bots.length>want){const b=bots.pop();b.dead=true;}}
   G.list=G.list.filter(p=>!p.dead&&p.team&&p.team.alive||(!p.bot&&p.team&&p.team.alive));}
 // fronteira de cada time (peças inimigas/livres coladas no território), recalculada poucas vezes por segundo
+// borda de cada time = peças DO PRÓPRIO time que encostam no inimigo. Os jogadores patrulham ali, sem sair da cor.
 const BORDER={t:-1,by:{}};
 function borders(){if(G.time-BORDER.t<.5)return BORDER.by;BORDER.t=G.time;const by={};
-  for(const c of TILES)for(const m of c.nb)if(m.owner!==c.owner&&c.owner>=0){const a=by[c.owner]||(by[c.owner]={list:[],seen:new Set(),sx:0,sy:0,n:0});if(!a.seen.has(m.id)){a.seen.add(m.id);a.list.push(m);}}
-  for(const c of TILES)if(c.owner>=0&&by[c.owner]){const a=by[c.owner];a.sx+=c.cx;a.sy+=c.cy;a.n++;}
-  for(const k in by){const a=by[k];a.cx=a.sx/Math.max(1,a.n);a.cy=a.sy/Math.max(1,a.n);}
+  for(const c of TILES){if(c.owner<0)continue;const a=by[c.owner]||(by[c.owner]={list:[],own:[],sx:0,sy:0,n:0});a.own.push(c);a.sx+=c.cx;a.sy+=c.cy;a.n++;
+    for(const m of c.nb)if(m.owner!==c.owner){a.list.push(c);break;}}
+  for(const k in by){const a=by[k];a.cx=a.sx/a.n;a.cy=a.sy/a.n;}
   BORDER.by=by;return by;}
-// cada jogador vai para um ponto DIFERENTE da fronteira: longe do alvo dos colegas, perto de si, e na "direção" dele (ângulo próprio)
+// cada jogador vai para um ponto DIFERENTE da borda: longe do alvo dos colegas, perto de si, e na "direção" dele (ângulo próprio)
 function pickTarget(p){const t=p.team,b=borders()[t.i];let best=null,bs=-1e18;
   if(b&&b.list.length){if(p.ang==null)p.ang=(p.hash%360)/57.3;const ax=Math.cos(p.ang),ay=Math.sin(p.ang);const mates=G.list.filter(m=>m.team===t&&m!==p);
-    for(let n=0;n<16;n++){const c=b.list[(Math.random()*b.list.length)|0];let md=320;for(const m of mates){const d=Math.hypot(m.tx-c.cx,m.ty-c.cy);if(d<md)md=d;}
+    for(let n=0;n<16;n++){const c=b.list[(Math.random()*b.list.length)|0];if(c.owner!==t.i)continue;let md=320;for(const m of mates){const d=Math.hypot(m.tx-c.cx,m.ty-c.cy);if(d<md)md=d;}
       const dp=Math.hypot(c.cx-p.x,c.cy-p.y),dx=c.cx-b.cx,dy=c.cy-b.cy,dl=Math.hypot(dx,dy)||1,dir=(dx*ax+dy*ay)/dl;
       const sc=md*1.15-dp*.38+dir*70+Math.random()*30;if(sc>bs){bs=sc;best=c;}}}
-  if(!best)best=TILES[(Math.random()*TILES.length)|0];
-  p.tx=best.cx+rnd(-14,14);p.ty=best.cy+rnd(-14,14);p.retT=rnd(1.8,3.6);if(Math.random()<.15)p.ang+=rnd(-1,1);}
+  if(!best&&b&&b.own.length)best=pick(b.own);if(!best){p.retT=1;return;}
+  // fica um pouco para dentro: entre a peça da borda e a vizinha do mesmo time mais protegida
+  let m=null,mc=9;for(const q of best.nb)if(q.owner===t.i){let e=0;for(const r of q.nb)if(r.owner!==t.i)e++;if(e<mc){mc=e;m=q;}}
+  const k=m?.5:0;p.tx=lerp(best.cx,m?m.cx:best.cx,k)+rnd(-8,8);p.ty=lerp(best.cy,m?m.cy:best.cy,k)+rnd(-8,8);p.retT=rnd(1.8,3.6);if(Math.random()<.15)p.ang+=rnd(-1,1);}
+// perdeu a peça? acha a peça mais perto da própria cor (busca pelos vizinhos) e volta correndo para lá
+function goHome(p){const t=p.team;let s=tileAt(p.x,p.y);if(!s){let bd=1e18;for(const c of TILES){const d=(c.cx-p.x)**2+(c.cy-p.y)**2;if(d<bd){bd=d;s=c;}}}
+  let f=s.owner===t.i?s:null;const seen=new Set([s.id]),q=[s];
+  for(let h=0;h<q.length&&!f;h++)for(const m of q[h].nb){if(seen.has(m.id))continue;seen.add(m.id);if(m.owner===t.i){f=m;break;}q.push(m);}
+  if(!f){const sp=spawnPoint(t);p.x=sp.x;p.y=sp.y;return;}
+  let g=f;for(const m of f.nb)if(m.owner===t.i&&!m.nb.some(r=>r.owner!==t.i)){g=m;break;}
+  p.home={x:g.cx+rnd(-6,6),y:g.cy+rnd(-6,6)};}
 // grade espacial para separar as bolinhas sem custo alto
 const GRID=new Map(),GCS=90;
 function updPlayers(dt){const frozen=G.frozen;
   for(const p of G.list){if(!p.team)continue;p.r+=(p.rT-p.r)*Math.min(1,dt*4);p.pop=Math.max(0,p.pop-dt*1.6);p.walk+=dt*(6+p.stage);
+    // voltando para dentro da própria cor (a peça dele foi tomada)
+    if(p.home){const dx=p.home.x-p.x,dy=p.home.y-p.y,d=Math.hypot(dx,dy),st=Math.min(d,dt*520);if(d>1){p.x+=dx/d*st;p.y+=dy/d*st;}p.vx=0;p.vy=0;
+      if(d<8){p.home=null;p.okx=p.x;p.oky=p.y;p.retT=0;}continue;}
     if(frozen&&frozen.t===p.team){p.vx*=.9;p.vy*=.9;continue;}
     p.boost=Math.max(0,p.boost-dt);p.retT-=dt;
     if(p.retT<=0||Math.hypot(p.tx-p.x,p.ty-p.y)<16)pickTarget(p);
-    const sp=(p.bot?62:74)+p.stage*9+(p.boost>0?70:0),dx=p.tx-p.x,dy=p.ty-p.y,d=Math.hypot(dx,dy)||1;
+    const sp=(p.bot?55:66)+p.stage*8+(p.boost>0?60:0),dx=p.tx-p.x,dy=p.ty-p.y,d=Math.hypot(dx,dy)||1;
     p.vx+=(dx/d*sp-p.vx)*Math.min(1,dt*3);p.vy+=(dy/d*sp-p.vy)*Math.min(1,dt*3);
     // separação (empurrão suave) já calculada no quadro anterior
     if(p.sx){p.vx+=p.sx*dt;p.vy+=p.sy*dt;}
     p.x=cl(p.x+p.vx*dt,14,W-14);p.y=cl(p.y+p.vy*dt,14,MAPH-14);
-    // captura: peça embaixo da bolinha (e vizinhas, a partir do Guerreiro)
-    const tile=tileAt(p.x,p.y);if(tile&&tile.owner!==p.team.i){let rate=(p.bot?1.3:1.8)+p.stage*.45+(p.boost>0?.8:0);if(frozen&&tile.owner===frozen.t.i)rate*=2.2;
-      if(tile.pt!==p.team.i){tile.pt=p.team.i;tile.prog=0;}tile.prog+=dt*rate;if(tile.prog>=1)setOwner(tile,p.team.i);}
-    if(tile&&p.stage>=3){for(const m of tile.nb)if(m.owner!==p.team.i&&Math.random()<dt*(.4+p.stage*.25)){if(m.pt!==p.team.i){m.pt=p.team.i;m.prog=0;}m.prog+=.5;if(m.prog>=1)setOwner(m,p.team.i);}}
-    // tiros: Guerreiro 1 raio, Cavaleiro 2, CAMPEÃO rajada de 3–5 raios grossos; presente ⚡ dá rajadas extras
+    // EMPURRA-EMPURRA: cada jogador empurra a borda na frente dele (evolução e curtidas aceleram; quem congelou o líder empurra o gelo mais rápido)
+    if(canGain(p.team)){const ice=frozen&&frozen.by===p.team&&frozen.t.alive;let rate=(p.bot?.17:.26)+p.stage*.11+(p.boost>0?.45:0);if(ice)rate*=1.8;
+      p.pa=(p.pa||0)+dt*rate;if(p.pa>=1){const n=Math.floor(p.pa);p.pa-=n;pushFront(p.team,n,{x:p.x,y:p.y,pre:0,victim:ice?frozen.t:null});}}
+    // tiros: Guerreiro 1 raio, Cavaleiro 2, CAMPEÃO rajada de 3–5 raios grossos; presente ⚡ dá rajadas extras (sempre na frente de batalha)
     if(!p.bot&&(p.stage>=3||p.beamBoost>0)){p.beamT-=dt;if(p.beamT<=0){
       if(p.beamBoost>0){p.beamBoost--;p.beamT=rnd(.35,.55);volley(p,p.stage>=5?4:3,p.stage>=5?1:.8);}
       else if(p.stage>=5){p.beamT=rnd(1.5,2.1);volley(p,ri(3,5),1);}
       else if(p.stage>=4){p.beamT=rnd(2.8,3.8);volley(p,2,.6);}
       else{p.beamT=rnd(4,5.5);volley(p,1,.45);}}}}
-  separate(dt);}
+  separate(dt);
+  guardPlayers();}
+// ninguém sai da própria cor: se entrou na peça inimiga, volta para a última posição boa; se perdeu a peça, volta correndo
+function guardPlayers(){for(const p of G.list){if(!p.team||p.home)continue;const tl=tileAt(p.x,p.y);
+    if(!tl||tl.owner===p.team.i){p.okx=p.x;p.oky=p.y;continue;}
+    const back=p.okx!=null?tileAt(p.okx,p.oky):null;
+    if(back&&back.owner===p.team.i&&Math.hypot(p.okx-p.x,p.oky-p.y)<45){p.x=p.okx;p.y=p.oky;p.vx*=-.2;p.vy*=-.2;if(p.retT>.6)p.retT=.6;}
+    else goHome(p);}}
 function separate(dt){const L=G.list,n=L.length;GRID.clear();
   for(let i=0;i<n;i++){const p=L[i];p.sx=0;p.sy=0;const k=((p.x/GCS)|0)+((p.y/GCS)|0)*64;let a=GRID.get(k);if(!a){a=[];GRID.set(k,a);}a.push(p);}
   for(let i=0;i<n;i++){const A=L[i];if(!A.team)continue;const gx=(A.x/GCS)|0,gy=(A.y/GCS)|0;
@@ -222,15 +298,15 @@ function separate(dt){const L=G.list,n=L.length;GRID.clear();
         const hard=(A.r+B.r)*.95;if(d<hard){const o=(hard-d)*(B.r/(A.r+B.r));A.x+=dx/d*o;A.y+=dy/d*o;}}}}
   // bolinhas parecem "presas" no mesmo ponto? empurrão lateral aleatório
   for(const p of L){if(Math.abs(p.sx)+Math.abs(p.sy)>300&&Math.random()<dt*2)p.retT=0;}}
-function enemyTileNear(p,range,avoid){let best=null,bd=1e18;for(let n=0;n<70;n++){const c=TILES[(Math.random()*TILES.length)|0];if(c.owner===p.team.i||(avoid&&avoid.has(c.id)))continue;const d=(c.cx-p.x)**2+(c.cy-p.y)**2;if(d<range*range&&d<bd*1.4){bd=d;best=c;}}return best;}
+function enemyTileNear(p,range,avoid){return frontierNear(p,range,avoid);}
 // rajada: vários raios grossos em alvos diferentes, com clarão na boca e explosão no impacto
-function volley(p,n,pow){const used=new Set();let shots=0;for(let i=0;i<n;i++){const tg=enemyTileNear(p,420+pow*180,used);if(!tg)break;used.add(tg.id);
+function volley(p,n,pow){const used=new Set(),F=frontierOf(p.team);let shots=0;for(let i=0;i<n;i++){const tg=frontierNear(p,460+pow*200,used,F);if(!tg)break;used.add(tg.id);for(const m of tg.nb)used.add(m.id);
     setTimeout(()=>{if(p.team&&p.team.alive)fireBeam(p,tg,pow);},i*95);shots++;}
   if(shots){fx({k:'muzzle',p,life:.28+n*.09,c:p.team.hi,pow});}}
 function fireBeam(p,tg,pow){pow=pow||1;if(!tg)tg=enemyTileNear(p,560);if(!tg)return;let nb=0;for(const f of FX)if(f.k==='beam')nb++;
   const sx=p.x,sy=p.y-p.r*.2;if(nb<Q.beams)fx({k:'beam',x:sx,y:sy,x2:tg.cx,y2:tg.cy,c:p.stage>=5?'#ffd34d':p.team.c,hi:p.team.hi,life:.42+pow*.12,w:pow,hit:0,team:p.team,R:18+pow*16});
   sparkle(sx,sy,p.team.hi,Math.round(2*pow),160);sfx(pow>=1?'beamBig':'beam');}
-function beamHit(f){const t=f.team;if(!t||!t.alive)return;captureCircle(f.x2,f.y2,f.R,t,.12);burst(f.x2,f.y2,t.hi,Math.round(10+f.w*12),300+f.w*160);sparkle(f.x2,f.y2,'#fff4c0',Math.round(2+f.w*3),220);
+function beamHit(f){const t=f.team;if(!t||!t.alive)return;pushFront(t,Math.round(1+f.w*1.6),{x:f.x2,y:f.y2,pre:0,step:.05});burst(f.x2,f.y2,t.hi,Math.round(10+f.w*12),300+f.w*160);sparkle(f.x2,f.y2,'#fff4c0',Math.round(2+f.w*3),220);
   ring(f.x2,f.y2,t.hi,50+f.w*60,.45,1.3);fx({k:'boom',x:f.x2,y:f.y2,c:t.c,r:45+f.w*50,life:.35});if(f.w>=1)shake(.12);}
 /* ============================ EFEITOS ============================ */
 // partículas num "pool" fixo (sem criar objetos novos a cada quadro: liso no celular)
@@ -246,8 +322,6 @@ function sparkle(x,y,c,n,sp){n=Math.max(1,Math.round(n*PQ()*1.6));for(let i=0;i<
 function fire(x,y,n,sp,c){n=Math.max(1,Math.round(n*PQ()*1.6));for(let i=0;i<n;i++){const a=Math.random()*6.3,v=rnd(.2,1)*(sp||200);if(!part(x,y,Math.cos(a)*v,Math.sin(a)*v-40,rnd(.4,1),c||pick(['#ffb347','#ff7a1a','#ffd36b','#ff4d1a']),rnd(18,40),3,-60,.94))break;}}
 function shards(x,y,n,sp){n=Math.max(1,Math.round(n*PQ()*1.6));for(let i=0;i<n;i++){const a=Math.random()*6.3,v=rnd(.3,1)*(sp||300);if(!part(x,y,Math.cos(a)*v,Math.sin(a)*v-60,rnd(.6,1.3),'#e6f9ff',rnd(14,30),2,420,.98))break;}}
 function petals(x,y,n,spread){n=Math.max(1,Math.round(n*PQ()*1.6));spread=spread||180;for(let i=0;i<n;i++){if(!part(x+rnd(-spread,spread),y-rnd(60,300),rnd(-40,40),rnd(50,150),rnd(1.4,2.4),'#ff4f7a',rnd(16,28),1,30,1))break;}}
-function captureCircle(x,y,r,team,dur,anim){if(!team||!team.alive)return 0;let n=0;for(const t of tilesIn(x,y,r))if(t.owner!==team.i){n++;
-    if(anim)G.openQ.push({tile:t,ti:team.i,at:G.time+Math.hypot(t.cx-x,t.cy-y)/r*anim,gold:anim>1});else setOwner(t,team.i,n>3);}return n;}
 function banner(txt,c,life){G.banner={txt,c,t0:G.time,t:0,life:life||2.4};}
 function feedSys(p,txt,t){G.feed.unshift({p,txt,t:0,c:t?t.c:'#fff',sys:1});if(G.feed.length>4)G.feed.length=4;}
 function shake(a,hold){G.shake=Math.max(G.shake,a);if(hold)G.shakeHold=Math.max(G.shakeHold||0,G.time+hold);}
@@ -259,24 +333,31 @@ function updFx(dt){for(let i=FX.length-1;i>=0;i--){const f=FX[i];f.t+=dt;
     if(f.t>=f.life)FX.splice(i,1);}
   for(let i=0;i<NP;i++){const p=PT[i];p.t+=dt;if(p.t>=p.life){const l=PT[--NP];PT[NP]=p;PT[i]=l;i--;continue;}
     p.vy+=p.g*dt;p.vx*=p.dr;p.vy*=p.dr;p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=p.vr*dt;if(p.k===1||p.k===5||p.k===7)p.vx+=Math.sin(p.t*3+p.s)*40*dt;}
-  for(let i=G.openQ.length-1;i>=0;i--){const q=G.openQ[i];if(G.time>=q.at){G.openQ.splice(i,1);const t=G.teams[q.ti];if(t&&t.alive){setOwner(q.tile,q.ti,Math.random()<.8);
-    if(q.gold){if(Math.random()<.5)sparkle(q.tile.cx,q.tile.cy,'#ffe48a',1,120);}else if(Math.random()<.3)burst(q.tile.cx,q.tile.cy,t.hi,3,120);}}}
+  // fila de viradas: processa em ordem de horário (a borda vira antes das peças de dentro). Avanço só vale se ainda encosta no atacante.
+  if(G.openQ.length){const due=[];G.openQ=G.openQ.filter(q=>G.time>=q.at?(due.push(q),false):true);due.sort((a,b)=>a.at-b.at);
+    for(const q of due){if(q.push&&RES.get(q.tile.id)===q.ti)RES.delete(q.tile.id);const t=G.teams[q.ti];if(!t||!t.alive||q.tile.owner===q.ti)continue;
+      if(q.push&&(G.phase!=='play'||!canGain(t)||!q.tile.nb.some(m=>m.owner===q.ti)))continue;
+      setOwner(q.tile,q.ti,Math.random()<.8);
+      if(q.gold){if(Math.random()<.5)sparkle(q.tile.cx,q.tile.cy,'#ffe48a',1,120);}else if(Math.random()<.3)burst(q.tile.cx,q.tile.cy,t.hi,3,120);}}
+  if(TDIRTY)consolidate();
   for(let i=ICEQ.length-1;i>=0;i--){const q=ICEQ[i];if(G.time>=q.at){ICEQ.splice(i,1);if(G.frozen&&q.tile.owner===G.frozen.t.i){q.tile.ice=1;drawTile(q.tile);q.tile.flash=.8;FLASH.push(q.tile);if(Math.random()<.25)shards(q.tile.cx,q.tile.cy,2,160);}}}
   for(const t of FLASH)t.flash=Math.max(0,t.flash-dt*1.6);FLASH=FLASH.filter(t=>t.flash>0);
   if(G.shakeHold&&G.time<G.shakeHold)G.shake=Math.max(G.shake,.7);G.shake=Math.max(0,G.shake-dt*1.8);
   if(G.frozen){const fz=G.frozen;if(Math.random()<dt*30){const c=TILES[(Math.random()*TILES.length)|0];if(c.ice)part(c.cx+rnd(-30,30),c.cy-rnd(20,80),rnd(-15,15),rnd(30,70),rnd(1.2,2.2),'#ffffff',rnd(6,12),5,0,1);}
     if(G.time>fz.until){const ft=fz.t;G.frozen=null;ICEQ.length=0;let n=0;for(const t of TILES)if(t.ice){t.ice=0;drawTile(t);if(n++%6===0)shards(t.cx,t.cy,2,180);}sfx('thaw');toast(`🧊 O gelo derreteu · ${ft.n} voltou a andar`);}}
   if(G.storm){const s=G.storm;for(const cd of s.clouds)cd.x+=cd.v*dt;s.next-=dt;
-    if(s.next<=0&&s.team.alive&&G.time<s.until){s.next=rnd(.12,.26);const tg=pickEnemyTile(s.team);if(tg){lightning(tg.cx,tg.cy,s.team);if(Math.random()<.3){const t2=pickEnemyTile(s.team);if(t2)setTimeout(()=>lightning(t2.cx,t2.cy,s.team,1),70);}}}
+    if(s.next<=0&&s.team.alive&&G.time<s.until){s.next=rnd(.14,.28);strike(s);if(Math.random()<.3)setTimeout(()=>strike(s,1),70);}
     if(G.time>s.until+1.2)G.storm=null;}
   for(const k in G.ab)if(G.ab[k]<G.time)delete G.ab[k];
   updGiftBanner(dt);}
-function pickEnemyTile(team,pref){let best=null,bd=-1;for(let n=0;n<30;n++){const c=TILES[(Math.random()*TILES.length)|0];if(c.owner===team.i)continue;
-    let s=0;for(const m of c.nb)if(m.owner===team.i)s++;s+=Math.random()*1.5;if(pref&&c.owner===pref.i)s+=2;if(s>bd){bd=s;best=c;}}return best;}
+// ⚡ raio da tempestade: mira a frente de batalha, prévia rápida, o raio cai na borda e empurra o inimigo
+function strike(s,small){const team=s.team;if(!team.alive||!G.storm)return;s.hits=s.hits||[];const tg=pickFront(team,s.hits);if(!tg)return;
+  const plan=pushFront(team,small?3:5,{x:tg.cx,y:tg.cy,pre:.3,step:.06});if(!plan.length)return;s.hits.push({x:plan.x,y:plan.y});if(s.hits.length>5)s.hits.shift();
+  fx({k:'target',x:plan.x,y:plan.y,life:.3,c:team.hi,r:70});setTimeout(()=>{if(G.storm)lightning(plan.x,plan.y,team,small);},300);}
 function boltPath(x0,y0,x,y,n,j){const pts=[];for(let i=0;i<=n;i++)pts.push([lerp(x0,x,i/n)+(i&&i<n?rnd(-j,j):0),lerp(y0,y,i/n)+(i&&i<n?rnd(-j*.3,j*.3):0)]);return pts;}
 function lightning(x,y,team,small){const x0=x+rnd(-120,120),y0=-30;const main=boltPath(x0,y0,x,y,12,42);const paths=[main];
   for(let b=0;b<2;b++){const k=ri(3,8),p=main[k];paths.push(boltPath(p[0],p[1],p[0]+rnd(-160,160),p[1]+rnd(80,220),5,26));}
-  fx({k:'bolt',paths,c:team.hi,life:.42,x,y,x0});sfx('bolt');shake(small?.25:.4);captureCircle(x,y,70,team,.1);
+  fx({k:'bolt',paths,c:team.hi,life:.42,x,y,x0});sfx('bolt');shake(small?.25:.4);
   burst(x,y,'#e6f2ff',18,360);sparkle(x,y,team.hi,6,260);ring(x,y,team.hi,110,.45,1.4);fx({k:'boom',x,y,c:'#cfe4ff',r:120,life:.3});fx({k:'crater',x,y,life:2.5,s:.6,ice:0});
   fx({k:'flash',life:.14,a:small?.12:.26,c:'#dfe9ff'});}
 /* ============================ PRESENTES ============================ */
@@ -312,23 +393,26 @@ function updGiftBanner(dt){const b=G.gb;if(b){b.t+=dt;b.bump=Math.max(0,b.bump-d
 function roseFx(p,t,count){sfx('rose');p.pop=1;fx({k:'pulse',p,x:p.x,y:p.y,c:'#ff5c8a',life:1.3});
   sparkle(p.x,p.y,'#ffd1e0',12+count*3,320);burst(p.x,p.y,'#ff6b8a',16+count*3,340);petals(p.x,p.y,10+Math.min(40,count*4),160+Math.min(200,count*10));
   ring(p.x,p.y,'#ff6b8a',90+count*8,.6,1.4);ring(p.x,p.y,'#fff',60+count*5,.45);fx({k:'boom',x:p.x,y:p.y,c:'#ff5c8a',r:110+count*6,life:.45});
-  captureCircle(p.x,p.y,50+Math.min(160,count*14),t,.12,count>=5?.6:0);
+  pushFront(t,count>=5?Math.min(70,10+count*3):2+count*2,{x:p.x,y:p.y,pre:count>=5?.8:count>=3?.5:0,gold:count>=5});
   if(count>=10){banner(`🌹 CHUVA DE ROSAS · ${p.name} x${count}`,'#ff5c8a',2.2);shake(.4);for(let i=0;i<4;i++)petals(rnd(150,W-150),rnd(200,MAPH*.6),14,240);}}
 // ---- ⚡ 5–19 moedas: anel de raios em todas as direções + rajadas extras ----
 function beamNova(p,t,count){const n=Math.min(18,9+count*3);p.boost=Math.max(p.boost,8);p.beamBoost=(p.beamBoost||0)+Math.min(12,2+2*count);p.beamT=n*.05+.5;
   sfx('zap');shake(.45);fx({k:'flash',life:.16,a:.16,c:'#bfe6ff'});ring(p.x,p.y,'#bfe6ff',220,.7,2);ring(p.x,p.y,t.hi,160,.55,1.5);fx({k:'muzzle',p,life:1,c:'#bfe6ff',pow:1.6});
-  sparkle(p.x,p.y,'#e6f6ff',24,420);const used=new Set();
-  for(let i=0;i<n;i++){const a=i/n*Math.PI*2+rnd(-.2,.2),dist=rnd(220,560);let tg=tileAt(cl(p.x+Math.cos(a)*dist,20,W-20),cl(p.y+Math.sin(a)*dist,20,MAPH-20));
-    if(!tg||tg.owner===t.i||used.has(tg.id))tg=enemyTileNear(p,700,used);if(!tg)continue;used.add(tg.id);setTimeout(()=>{if(p.team&&p.team.alive)fireBeam(p,tg,1.15);},i*45);}}
+  sparkle(p.x,p.y,'#e6f6ff',24,420);const F=frontierOf(t),used=new Set(),pts=[];
+  for(let i=0;i<n&&F.length;i++){let tg=null,bs=-1e9;for(let k=0;k<14;k++){const c=F[(Math.random()*F.length)|0];if(used.has(c.id))continue;let md=300;for(const q of pts){const d=Math.hypot(q.cx-c.cx,q.cy-c.cy);if(d<md)md=d;}
+      const sc=md-Math.hypot(c.cx-p.x,c.cy-p.y)*.18+Math.random()*30;if(sc>bs){bs=sc;tg=c;}}
+    if(!tg)continue;used.add(tg.id);pts.push(tg);setTimeout(()=>{if(p.team&&p.team.alive)fireBeam(p,tg,1.15);},i*45);}}
 // ---- ☄️ chuva de meteoros: muitos meteoros grandes de fogo, mira no chão, onda de choque, cratera, tremor ----
 function meteorShower(p,t,n){const dir=Math.random()<.5?-1:1;G.ab.meteoro=G.time+n*.15+2;sfx('meteorStart');fx({k:'flash',life:.35,a:.22,c:'#ff9a3a'});shake(.3);
-  for(let i=0;i<n;i++)setTimeout(()=>{if(!t.alive)return;const tg=pickEnemyTile(t);if(!tg)return;const dur=rnd(.65,.9),sz=rnd(28,44);
-    fx({k:'target',x:tg.cx,y:tg.cy,life:dur,c:'#ff6a2a',r:sz*2.4});
-    fx({k:'meteor',x:tg.cx-dir*rnd(240,380),y:tg.cy-rnd(620,820),x2:tg.cx,y2:tg.cy,life:dur,team:t,done:0,s:sz,em:0});sfx('meteor');},i*150+rnd(0,110));}
+  const hits=[];   // cada meteoro cai do lado inimigo colado na borda; a faixa que ele vai tomar aparece antes (prévia "-8")
+  for(let i=0;i<n;i++)setTimeout(()=>{if(!t.alive)return;const tg=pickFront(t,hits);if(!tg)return;const dur=rnd(.65,.9),sz=rnd(28,44);
+    const plan=pushFront(t,8,{x:tg.cx,y:tg.cy,pre:dur,step:.06});if(!plan.length)return;const x=plan.x,y=plan.y;hits.push({x,y});if(hits.length>6)hits.shift();
+    fx({k:'target',x,y,life:dur,c:'#ff6a2a',r:sz*2.4});
+    fx({k:'meteor',x:x-dir*rnd(240,380),y:y-rnd(620,820),x2:x,y2:y,life:dur,team:t,done:0,s:sz,em:0});sfx('meteor');},i*150+rnd(0,110));}
 function updMeteor(f,dt){const e=Math.min(1,f.t/f.life),x=lerp(f.x,f.x2,e*e*.4+e*.6),y=lerp(f.y,f.y2,e*e*.4+e*.6);f.cx=x;f.cy=y;
   f.em+=dt;while(f.em>.016){f.em-=.016;part(x+rnd(-6,6),y+rnd(-6,6),rnd(-30,30),rnd(-60,-10),rnd(.3,.6),pick(['#ffb347','#ff7a1a','#ffd36b','#ff4d1a']),f.s*rnd(.7,1.2),3,-40,.92);}
   if(e>=1&&!f.done){f.done=1;meteorHit(f);}}
-function meteorHit(f){const t=f.team;captureCircle(f.x2,f.y2,95,t,.2);fire(f.x2,f.y2,26,420);burst(f.x2,f.y2,'#ffe2a0',22,520);burst(f.x2,f.y2,t.hi,12,300);
+function meteorHit(f){const t=f.team;fire(f.x2,f.y2,26,420);burst(f.x2,f.y2,'#ffe2a0',22,520);burst(f.x2,f.y2,t.hi,12,300);
   for(let i=0;i<10;i++){const a=rnd(Math.PI*1.05,Math.PI*1.95),v=rnd(260,520);part(f.x2,f.y2,Math.cos(a)*v,Math.sin(a)*v,rnd(.6,1),'#ffcf6b',rnd(8,14),0,900,.99);}
   fx({k:'shock',x:f.x2,y:f.y2,r:200,life:.6,c:'#ffb347'});fx({k:'boom',x:f.x2,y:f.y2,c:'#ffb347',r:170,life:.4});fx({k:'crater',x:f.x2,y:f.y2,life:5,s:1});
   ring(f.x2,f.y2,'#fff',120,.35,1.2);shake(.6);sfx('meteorHit');if(Math.random()<.35)fx({k:'flash',life:.08,a:.12,c:'#ffb347'});}
@@ -339,7 +423,7 @@ function iceAge(p,t,dur){const target=aliveTeams().filter(x=>x!==t).sort((a,b)=>
   banner(`❄️ ${target.n} CONGELADO!`,'#bfeaff',2.6);sfx('ice');fx({k:'flash',life:.6,a:.45,c:'#cdefff'});shake(.5);
   fx({k:'icewave',x:p.x,y:p.y,r:1900,life:1.5});ring(p.x,p.y,'#e6f9ff',260,.8,2.4);shards(p.x,p.y,40,560);sparkle(p.x,p.y,'#e6f9ff',20,420);
   // o time de quem mandou já ganha uma faixa da fronteira
-  const pts=TILES.filter(x=>x.owner===target.i);let n=0;for(const tl of pts){if(n>26)break;if(tl.nb.some(m=>m.owner===t.i)){G.openQ.push({tile:tl,ti:t.i,at:G.time+1.4+n*.06});n++;}}}
+  setTimeout(()=>{if(t.alive&&target.alive)pushFront(t,26,{x:p.x,y:p.y,victim:target,pre:.9,step:.08});},500);}
 // ---- 🌪️ tempestade: nuvens escuras, chuva, muitos raios ramificados ----
 function storm(p,t,dur){G.ab.tempestade=G.time+dur;const clouds=[];for(let i=0;i<9;i++)clouds.push({x:rnd(-200,W+100),y:rnd(-60,MAPH*.35),s:rnd(.9,1.8),v:rnd(-40,40)});
   G.storm={team:t,until:G.time+dur,next:.6,t0:G.time,clouds};sfx('storm');fx({k:'flash',life:.4,a:.35,c:'#cfd8ff'});shake(.4);}
@@ -347,7 +431,7 @@ function storm(p,t,dur){G.ab.tempestade=G.time+dur;const clouds=[];for(let i=0;i
 function crownQuake(p,t,count){const r=Math.min(640,320+count*80);G.ab.terremoto=G.time+4;banner(`👑 TERREMOTO DA COROA!`,'#ffd34d',3.2);sfx('quake');shake(1.6,1.3);
   for(let i=0;i<4;i++)fx({k:'quake',x:p.x,y:p.y,r:r*(1+i*.18),life:1.8,c:i%2?t.hi:'#ffd34d',d:i*.28,crown:i===0});
   fx({k:'rays',x:p.x,y:p.y,r:r*1.3,life:2.6});fx({k:'flash',life:.45,a:.5,c:'#ffe48a'});fx({k:'crater',x:p.x,y:p.y,life:6,s:2.2});
-  captureCircle(p.x,p.y,r,t,0,1.6);burst(p.x,p.y,'#ffd34d',90,800);sparkle(p.x,p.y,'#fff2b0',40,700);fire(p.x,p.y,20,500,'#ffd34d');camFocus(p.x,p.y,1.12,3);}
+  pushFront(t,Math.min(260,110+count*40),{x:p.x,y:p.y,pre:1.1,step:.085,gold:1});burst(p.x,p.y,'#ffd34d',90,800);sparkle(p.x,p.y,'#fff2b0',40,700);fire(p.x,p.y,20,500,'#ffd34d');camFocus(p.x,p.y,1.12,3);}
 /* ============================ CHAT / CURTIDAS ============================ */
 function colorFromText(txt){const s=norm(txt).replace(/[!?.,;:]/g,' ');const raw=String(txt||'');
   if(raw.length<=24)for(const c of COLORS)for(const w of c.words)if(!/^[a-z]/.test(w)&&raw.includes(w))return c.k;
@@ -360,12 +444,12 @@ function onChat(u,txt){const k=colorFromText(txt);const p=getPlayer(u);
 function onLike(u,n){const p=getPlayer(u);if(!ensureTeam(p))return;p.likes+=n;p.boost=Math.min(10,p.boost+1.5+n*.05);sfx('like');
   if(NP<Q.parts)burst(p.x,p.y,'#ff5c8a',Math.min(8,2+n/10|0),160);updStage(p);}
 /* ============================ RODADAS ============================ */
-function newRound(first){G.phase='play';G.roundT=+SET.time;G.winner=null;G.frozen=null;G.storm=null;G.openQ.length=0;FX.length=0;ICEQ.length=0;G.gb=null;GBQ.length=0;
+function newRound(first){G.phase='play';G.roundT=+SET.time;G.winner=null;G.frozen=null;G.storm=null;G.openQ.length=0;RES.clear();FX.length=0;ICEQ.length=0;G.gb=null;GBQ.length=0;
   if(!first)G.round++;
   for(const t of G.teams)if(t.alive&&!teamPlayers(t).length&&!BASE.includes(t.k))t.alive=false;   // times vazios somem na rodada nova
   for(const k of BASE)if(!teamByKey(k))newTeam(k);
   const alive=aliveTeams();for(const t of G.teams)t.seed=null;partition(alive);buildTileLayer();
-  for(const p of G.list){if(p.team&&!p.team.alive)p.team=null;if(p.team){const s=spawnPoint(p.team);p.x=s.x;p.y=s.y;p.retT=0;}}
+  for(const p of G.list){if(p.team&&!p.team.alive)p.team=null;if(p.team){const s=spawnPoint(p.team);p.x=s.x;p.y=s.y;p.retT=0;p.home=null;p.okx=null;}}
   balanceBots();banner(`⚔️ RODADA ${G.round}`,'#fff',2.2);sfx('open');}
 function updRound(dt){if(G.phase==='play'){G.roundT-=dt;const al=aliveTeams();const top=al.slice().sort((a,b)=>b.tiles-a.tiles)[0];
     if(top&&(teamPct(top)>=+SET.win||G.roundT<=0||al.length===1))endRound(top);
@@ -473,7 +557,7 @@ function draw(){const c=ctx;c.setTransform(SC,0,0,SC,0,0);c.globalCompositeOpera
   drawFxUnder(c);
   // jogadores (menores primeiro, campeões por cima)
   const L=G.list.slice().sort((a,b)=>a.r-b.r);for(const p of L)if(p.team)drawPlayer(c,p);
-  drawFxOver(c);drawParticles(c);
+  drawFxOver(c);drawParticles(c);for(const f of FX)if(f.k==='preview')drawPreviewLabel(c,f);
   c.restore();
   if(G.frozen){const fz=G.frozen,e=cl(Math.min((G.time-fz.t0)*1.5,fz.until-G.time),0,1);c.globalAlpha=e*.5;c.drawImage(FROST,0,0,W,MAPH+40);c.globalAlpha=1;}
   if(G.storm){const s=G.storm,e=cl(Math.min((G.time-s.t0)*2,(s.until+1.2-G.time)),0,1);c.fillStyle=`rgba(4,6,22,${.42*e})`;c.fillRect(0,0,W,MAPH+40);
@@ -513,12 +597,23 @@ function drawPlayer(c,p){const t=p.team,r=p.r*(1+p.pop*.25),x=p.x,y=p.y,st=p.sta
   if(st>=2||p.coins>0){c.font=`800 ${Math.round(cl(r*.5,15,24))}px system-ui`;c.textAlign='center';c.textBaseline='top';c.lineWidth=4;c.strokeStyle='rgba(0,0,0,.8)';c.strokeText(p.name,x,y+r*1.12+(st>=1?r*.3:0));c.fillStyle=st>=5?'#ffe48a':'#fff';c.fillText(p.name,x,y+r*1.12+(st>=1?r*.3:0));}
   c.restore();}
 function drawFxUnder(c){for(const f of FX){const k=f.t/f.life;
+  if(f.k==='preview'){drawPreview(c,f);continue;}
   if(f.k==='crater'){c.globalAlpha=k<.6?.9:(1-k)/.4*.9;const s=150*f.s;c.drawImage(CRATER,f.x-s/2,f.y-s/2,s,s);c.globalAlpha=1;}
   else if(f.k==='target'){c.globalCompositeOperation='lighter';const pr=f.r*(1.3-k*.5),a=.35+.5*k;c.globalAlpha=a;c.lineWidth=5;c.strokeStyle=f.c;c.beginPath();c.arc(f.x,f.y,pr,0,7);c.stroke();
     c.beginPath();for(let i=0;i<4;i++){const an=i*Math.PI/2+G.time*2;c.moveTo(f.x+Math.cos(an)*pr*.55,f.y+Math.sin(an)*pr*.55);c.lineTo(f.x+Math.cos(an)*pr*1.15,f.y+Math.sin(an)*pr*1.15);}c.stroke();
     c.globalAlpha=a*.6;c.drawImage(glowSpr(f.c),f.x-pr,f.y-pr,pr*2,pr*2);c.globalAlpha=1;c.globalCompositeOperation='source-over';}
   else if(f.k==='open'){c.globalCompositeOperation='lighter';const rad=60+k*260;c.globalAlpha=(1-k)*.8;c.lineWidth=18*(1-k)+3;c.strokeStyle=f.c;c.beginPath();c.arc(f.x,f.y,rad,0,7);c.stroke();
     c.drawImage(glowSpr(f.c),f.x-rad,f.y-rad,rad*2,rad*2);c.globalAlpha=1;c.globalCompositeOperation='source-over';}}}
+// prévia do ataque: as peças que o inimigo vai perder piscam na cor do atacante, coladas na borda dele, com o "-N"
+function drawPreview(c,f){const al=f.t<f.pre?Math.min(1,f.t*5):Math.max(0,1-(f.t-f.pre)/Math.max(.1,f.life-f.pre)),pu=.5+.5*Math.sin(G.time*11);if(al<=0)return;
+  c.beginPath();let any=0;for(const t of f.tiles){if(t.owner===f.team.i)continue;any=1;const P=t.pts;
+    c.moveTo(t.cx+(P[0][0]-t.cx)*.9,t.cy+(P[0][1]-t.cy)*.9);for(let a=1;a<5;a++)c.lineTo(t.cx+(P[a][0]-t.cx)*.9,t.cy+(P[a][1]-t.cy)*.9);c.closePath();}
+  if(any){c.globalAlpha=al*(.42+.3*pu);c.fillStyle=f.c;c.fill();c.globalCompositeOperation='lighter';c.globalAlpha=al*(.1+.16*pu);c.fillStyle=f.hi;c.fill();c.globalAlpha=al*(.35+.5*pu);c.lineWidth=4;c.strokeStyle=f.hi;c.stroke();c.globalCompositeOperation='source-over';}
+}
+function drawPreviewLabel(c,f){const al=f.t<f.pre?Math.min(1,f.t*5):Math.max(0,1-(f.t-f.pre)/Math.max(.1,f.life-f.pre));if(al<=0||f.n<3)return;
+  const sz=Math.round(cl(26+f.n*.25,28,64)),pop=f.t<.25?easeBack(f.t/.25):1,tx=`-${f.n}`;c.save();c.translate(f.x,f.y);c.scale(pop,pop);c.globalAlpha=Math.min(1,al*1.3);
+  c.font=`900 ${sz}px system-ui`;const w=c.measureText(tx).width+sz*.8,h=sz*1.25;rr(c,-w/2,-h/2,w,h,h/2);c.fillStyle=hexA(f.team.dk,.88);c.fill();c.lineWidth=3;c.strokeStyle=f.hi;c.stroke();
+  c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';c.fillText(tx,0,sz*.04);c.restore();c.globalAlpha=1;}
 function fxPos(f){if(f.p&&f.p.team){f.x=f.p.x;f.y=f.p.y;}return f;}
 function drawFxOver(c){c.globalCompositeOperation='lighter';c.lineCap='round';c.lineJoin='round';const GL=Q.glow;
   for(const f of FX){const k=f.t/f.life;
@@ -715,10 +810,10 @@ function frame(now){requestAnimationFrame(frame);const real=(now-last)/1000,dt=M
   perf(Math.min(real,1));
   G.time+=dt;G.legendT+=dt;if(G.legendT>4){G.legendT=0;G.legendI++;}
   for(const f of G.feed)f.t+=dt;G.feed=G.feed.filter(f=>f.t<7);
-  if(G.phase==='play')updPlayers(dt);updFx(dt);updRound(dt);updCam(dt);autoSim(dt);
+  if(G.phase==='play')updPlayers(dt);updFx(dt);if(G.phase==='play')guardPlayers();updRound(dt);updCam(dt);autoSim(dt);
   draw();}
 function init(){resize();buildMap();buildBg();buildCommonSprites();buildFxSprites();for(const k of BASE)newTeam(k);newRound(true);buildTest();bindUI();
   CAM.x=W/2;CAM.y=MAPH/2;$('load').remove();requestAnimationFrame(frame);}
 addEventListener('resize',()=>{const oldMH=MH;resize();buildBg();if(MH!==oldMH){/* mapa mantém o tamanho original */MH=MAPH;}});
 try{init();}catch(e){console.error(e);const b=$('err');b.hidden=false;b.textContent='Erro ao iniciar: '+e.message;}
-window.GDC={G,TILES,COLORS,onChat,onGift,onLike,sendFake,newRound};
+window.GDC={G,TILES,COLORS,onChat,onGift,onLike,sendFake,newRound,connCheck,pushFront,frontierOf};
