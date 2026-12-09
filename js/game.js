@@ -42,7 +42,8 @@ const GIFTS=[
   {min:300,max:999,k:'tempestade',e:'🌪️',t:'300+ moedas',d:'TEMPESTADE de raios'},
   {min:1000,max:1e9,k:'terremoto',e:'👑',t:'1000+ moedas',d:'TERREMOTO DA COROA'},
 ];
-const LEGEND=[{e:'💬',t:'Digite uma COR',d:'vermelho, verde ou azul'},{e:'⚔️',t:'Mais força',d:'empurra a outra cor'},{e:'❤️',t:'Curtidas',d:'evoluem e atiram mais forte'},...GIFTS];
+const LEGEND=[{e:'💬',t:'Digite uma COR',d:'vermelho, verde ou azul'},{e:'⚔️',t:'Mais força',d:'empurra a outra cor'},{e:'❤️',t:'Curtidas',d:'evoluem e atiram mais forte'},{e:'🎁',t:'Presentes',d:'veja o efeito de cada um embaixo'}];
+const GSHORT={rosa:['Rosa · 1','Sobe 1 nível'],raio:['5+ moedas','Guerreiro + raios'],meteoro:['20+ moedas','Chuva de meteoros'],gelo:['100+ moedas','Congela o líder'],tempestade:['300+ moedas','Tempestade raios'],terremoto:['1000+ moedas','Terremoto coroa']};
 /* ============================ UTIL ============================ */
 const $=id=>document.getElementById(id);
 const rnd=(a,b)=>a+Math.random()*(b-a),ri=(a,b)=>Math.floor(rnd(a,b+1)),pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -709,12 +710,12 @@ function drawHud(c){const al=aliveTeams().slice().sort((a,b)=>b.tiles-a.tiles),r
   // legenda de presentes (gira)
   const L=LEGEND[G.legendI%LEGEND.length],la=Math.min(1,G.legendT*3,(4-G.legendT)*3);c.globalAlpha=cl(la,0,1);glass(c,24,24,470,96,22);
   txt(c,L.e,64,72,46,'#fff','center');txt(c,L.t,104,52,26,'#ffd34d');txt(c,L.d,104,90,22,'#fff','left',700);c.globalAlpha=1;
-  // feed de presentes (esquerda, acima do HUD)
-  let fy=y0-90;for(let i=0;i<G.feed.length;i++){const f=G.feed[i];const a=cl(Math.min(f.t*4,(7-f.t)),0,1);if(a<=0)continue;c.globalAlpha=a;const w=f.sys?440:500;
-    const gg=c.createLinearGradient(24,0,24+w,0);gg.addColorStop(0,'rgba(10,12,30,.85)');gg.addColorStop(1,'rgba(10,12,30,0)');rr(c,24,fy-38,w,76,38);c.fillStyle=gg;c.fill();
-    avatar(c,f.p,62,fy,32,f.c);txt(c,f.p.name||'?',106,fy-15,24,'#fff');txt(c,f.txt,106,fy+17,19,'#cfd6ee','left',600);
-    if(f.e){txt(c,f.e,w-120,fy,48,'#fff','center');txt(c,'x'+f.n,w-70,fy+4,42,'#fff','left',900);}
-    c.globalAlpha=1;fy-=88;}
+  // card fixo dos PRESENTES (acima do placar): ensina o efeito de cada presente; o que acabou de chegar acende
+  {const cols=3,gap=10,TW=(W-48-gap*(cols-1))/cols,TH=66,py=y0-TH*2-gap-14;
+   glass(c,18,py-40,W-36,TH*2+gap+52,20,.62);txt(c,'🎁 PRESENTES E O QUE FAZEM',W/2,py-19,20,'#ffd34d','center',900);
+   GIFTS.forEach((g,i)=>{const x=24+(i%cols)*(TW+gap),y=py+Math.floor(i/cols)*(TH+gap),fx=GIFTFX[g.k],on=G.gbs.some(b=>b.g.k===g.k);
+     rr(c,x,y,TW,TH,14);c.fillStyle=on?hexA(fx.c,.45+.2*Math.sin(G.time*8)):'rgba(10,12,30,.8)';c.fill();c.lineWidth=on?3:1.5;c.strokeStyle=on?fx.c:hexA(fx.c,.55);c.stroke();
+     txt(c,g.e,x+32,y+TH/2+2,36,'#fff','center');txt(c,GSHORT[g.k][0],x+60,y+21,19,on?'#fff':fx.c,'left',900);txt(c,GSHORT[g.k][1],x+60,y+46,17,'#fff','left',700);});}
   // faixa da rodada + destaque
   const bg=c.createLinearGradient(0,by,W,by);bg.addColorStop(0,'rgba(255,60,120,0)');bg.addColorStop(.5,'rgba(255,60,160,.9)');bg.addColorStop(1,'rgba(255,60,120,0)');c.fillStyle=bg;c.fillRect(0,by,W,3);
   glass(c,24,by+14,140,40,12,.8);txt(c,`RODADA ${G.round}`,94,by+34,20,'#fff','center',900);
