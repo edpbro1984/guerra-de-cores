@@ -731,13 +731,13 @@ function drawHud(c){const al=aliveTeams().slice().sort((a,b)=>b.tiles-a.tiles),r
     txt(c,e,x+30,ay+27,28,'#fff','center');txt(c,n,x+54,ay+27,18,on?'#ffe48a':'#9aa6c8','left',900);});
   // ranking dos times
   const ry=ay+66,rh=RH;
-  al.forEach((t,i)=>{const y=ry+i*rh,h=rh-8,cy=y+h/2;const g=c.createLinearGradient(24,0,W-24,0);g.addColorStop(0,hexA(t.c,.38));g.addColorStop(.6,'rgba(10,12,30,.75)');g.addColorStop(1,'rgba(10,12,30,.85)');
-    rr(c,24,y,W-48,h,h/2);c.fillStyle=g;c.fill();c.lineWidth=2;c.strokeStyle=hexA(t.hi,.5);c.stroke();
+  al.forEach((t,i)=>{const y=ry+i*rh,h=rh-8,cy=y+h/2,RW=320+260+250+h-24;const g=c.createLinearGradient(24,0,24+RW,0);g.addColorStop(0,hexA(t.c,.38));g.addColorStop(.6,'rgba(10,12,30,.75)');g.addColorStop(1,'rgba(10,12,30,.85)');
+    rr(c,24,y,RW,h,h/2);c.fillStyle=g;c.fill();c.lineWidth=2;c.strokeStyle=hexA(t.hi,.5);c.stroke();
     txt(c,String(i+1),52,cy,h*.5,'#ffd34d','center',900);c.drawImage(t.spr.icon,72,cy-h*.42,h*.84,h*.84);txt(c,t.n,74+h*.9,cy,h*.42,t.hi,'left',900);
     const bx=320,bw=260,pct=teamPct(t);rr(c,bx,cy-9,bw,18,9);c.fillStyle='rgba(255,255,255,.1)';c.fill();
     const fw=Math.max(18,bw*Math.min(1,pct/100));const bgd=c.createLinearGradient(bx,0,bx+fw,0);bgd.addColorStop(0,t.dk);bgd.addColorStop(.7,t.c);bgd.addColorStop(1,'#fff');rr(c,bx,cy-9,fw,18,9);c.fillStyle=bgd;c.fill();
     txt(c,pct.toFixed(0)+'%',bx+bw+14,cy,h*.42,'#fff','left',900);txt(c,'👤'+teamPlayers(t).length,bx+bw+100,cy,h*.34,'#cfe0ff','left',800);txt(c,'👑'+t.wins,bx+bw+175,cy,h*.34,'#ffd34d','left',800);
-    const tg=topGifter(t);if(tg){avatar(c,tg,W-24-h/2-4,cy,h/2-2,tg.stage>=5?'#ffd34d':t.hi);txt(c,tg.name,W-24-h-12,cy,h*.3,'#fff','right',800);}});
+    const tg=topGifter(t);if(tg){avatar(c,tg,24+RW-h/2-4,cy,h/2-2,tg.stage>=5?'#ffd34d':t.hi);}});
   if(G.frozen){txt(c,`❄️ ${G.frozen.t.n} congelado ${Math.ceil(G.frozen.until-G.time)}s`,W/2,y0-30,26,'#cdefff','center',900);}}
 function drawBanner(c){const b=G.banner;if(!b)return;b.t=G.time-b.t0;if(b.t>b.life){G.banner=null;return;}const k=b.t,s=k<.25?ease(k/.25)*1.1:k<.4?1.1-(k-.25)/.15*.1:1;
   c.globalAlpha=cl((b.life-k)*3,0,1);c.save();c.translate(W/2,MAPH*.42);c.scale(s,s);const w=Math.min(1000,40+b.txt.length*30);
